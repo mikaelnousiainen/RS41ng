@@ -48,6 +48,7 @@ set(COMMON_SOURCES
         ${SRC_DIR}/codecs/ax25/ax25.c
         ${SRC_DIR}/codecs/bell/bell.c
         ${SRC_DIR}/codecs/morse/morse.c
+        ${SRC_DIR}/landed_logic.c
         ${SRC_DIR}/codecs/rs41/rs41_frame.c
         ${SRC_DIR}/codecs/rs41/rs41_geo.c
         ${SRC_DIR}/codecs/rs41/rs41_calib.c

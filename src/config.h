@@ -220,6 +220,43 @@ Setting, measured RF output power, relative DC power draw
 // enabled during TRANSMITTING or PIPPING to conserve power.
 #define LANDED_MODE_LEDS_TRANSMIT_ONLY true
 
+// Arm relative to the launch site: when > 0, landed mode arms when the altitude exceeds the altitude of the
+// first 3D fix after power-on plus this many meters, instead of LANDED_MODE_ARM_ALTITUDE_METERS.
+// Rocket preset: 50
+#define LANDED_MODE_ARM_RELATIVE_METERS 0
+// Landing detection: LANDED_MODE_DETECT_VELOCITY (speed and climb below the thresholds for
+// LANDED_MODE_STATIONARY_SECONDS after descending below the arm altitude),
+// LANDED_MODE_DETECT_ALTITUDE_STABLE (altitude within +/- LANDED_MODE_ALT_STABLE_WINDOW_METERS for
+// LANDED_MODE_ALT_STABLE_SECONDS; also detects a landing above the arm altitude, e.g. on a hill)
+// or LANDED_MODE_DETECT_BOTH. Rocket preset: ALTITUDE_STABLE
+#define LANDED_MODE_DETECT_METHOD LANDED_MODE_DETECT_VELOCITY
+#define LANDED_MODE_ALT_STABLE_WINDOW_METERS 10
+#define LANDED_MODE_ALT_STABLE_SECONDS 120
+// When > 0: treat as landed this many minutes after the highest altitude if no landing was detected,
+// e.g. when the GPS has no fix on the ground. Rocket preset: 10
+#define LANDED_MODE_APOGEE_TIMEOUT_MINUTES 0
+// Post-landing schedule: up to 4 stages of {interval, duration}, used in order; a duration of 0 or
+// the last used stage lasts forever, an interval of 0 means the stage is not used. Stages with an
+// interval below LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS keep the GPS on and transmit once per
+// interval (1 = transmit as before landing); longer stages use the sleep / wake cycle with the
+// interval as the wake period. A stage 1 interval of 0 means LANDED_MODE_SLEEP_SECONDS, so the default
+// is a single stage of LANDED_MODE_SLEEP_SECONDS (the original behaviour).
+// Rocket preset: 1 s for 1 h, 5 s for 1 h, 10 s for 4 h, then 60 s forever.
+#define LANDED_MODE_STAGE1_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE1_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE2_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE2_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE3_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE3_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE4_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE4_DURATION_SECONDS 0
+#define LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS 60
+// Messages sent per mode on each landed transmission (wake-up or short-interval slot). Rocket preset: 3
+#define LANDED_MODE_TRANSMIT_COUNT 1
+// When the GPS wakes up but gets no fix, transmit anyway instead of staying silent. Modes that keep
+// the last position (such as the native RS41 mode) then send the landing position. Rocket preset: true
+#define LANDED_MODE_TX_CACHED_ON_NO_FIX false
+
 
 /* Mode specific settings */
 

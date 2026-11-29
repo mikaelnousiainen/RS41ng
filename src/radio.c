@@ -1089,7 +1089,7 @@ static void radio_reset_transmit_delay_counter()
 {
 #if RADIO_TX_HORUS_V2_CONTINUOUS || RADIO_TX_HORUS_V3_CONTINUOUS
   #if LANDED_MODE_ENABLE
-    if (landed_is_active()) {
+    if (landed_is_active() && !landed_is_fast_unthrottled()) {
         radio_post_transmit_delay_counter = RADIO_POST_TRANSMIT_DELAY_MS * SYSTEM_SCHEDULER_TIMER_TICKS_PER_SECOND / 1000;
         return;
     }
@@ -1097,7 +1097,7 @@ static void radio_reset_transmit_delay_counter()
     radio_post_transmit_delay_counter = 0;
 #elif RADIO_TX_RS41_CONTINUOUS
   #if LANDED_MODE_ENABLE
-    if (landed_is_active()) {
+    if (landed_is_active() && !landed_is_fast_unthrottled()) {
         radio_post_transmit_delay_counter = RADIO_POST_TRANSMIT_DELAY_MS * SYSTEM_SCHEDULER_TIMER_TICKS_PER_SECOND / 1000;
         return;
     }
@@ -1120,15 +1120,12 @@ static void radio_next_transmit_entry()
     if (radio_current_transmit_entry->current_transmit_index == 0) {
         radio_current_transmit_entry->pass_completed = true;
 #if LANDED_MODE_ENABLE
-        /* In landed PIPPING/TRANSMITTING, disable the entry immediately
+        /* In landed PIPPING/TRANSMITTING (and throttled FAST stages), disable the entry immediately
          * so the radio cannot start another pass before landed_update()
          * runs.  Do NOT disable during STABILIZING — the radio should
          * still operate normally while confirming landing. */
-        {
-            landed_state ls = landed_get_state();
-            if (ls == LANDED_STATE_PIPPING || ls == LANDED_STATE_TRANSMITTING) {
-                radio_current_transmit_entry->enabled = false;
-            }
+        if (landed_radio_single_pass()) {
+            radio_current_transmit_entry->enabled = false;
         }
 #endif
     }

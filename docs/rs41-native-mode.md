@@ -95,6 +95,32 @@ receivers keep showing the last known position. Before the first fix the positio
 The configuration subframes are synthetic: they carry the sonde type "RS41-SG", a disabled kill
 timer and burst kill, and zeros for the sensor calibration. They contain no factory calibration data.
 
+## Model rocket preset
+
+A rocket flies for a few minutes, may land out of sight and should stay findable for days. This
+configuration combines the native RS41 mode with the landed mode options:
+
+```yaml
+landed:
+  enable: true
+  arm_relative_meters: 50             # armed once 50 m above the launch site
+  detect_method: LANDED_MODE_DETECT_ALTITUDE_STABLE   # altitude within +/- 10 m for 120 s
+  apogee_timeout_minutes: 10          # fallback, e.g. no GPS fix after landing
+  gps_fix_timeout_seconds: 15
+  stage1_interval_seconds: 1          # every second for 1 hour
+  stage1_duration_seconds: 3600
+  stage2_interval_seconds: 5          # every 5 s for 1 hour
+  stage2_duration_seconds: 3600
+  stage3_interval_seconds: 10         # every 10 s for 4 hours
+  stage3_duration_seconds: 14400
+  stage4_interval_seconds: 60         # then every minute, GPS asleep in between
+  transmit_count: 3                   # 3 frames per minute in stage 4
+  tx_cached_on_no_fix: true           # send the landing position when the GPS has no fix
+```
+
+MySondyGo keeps showing the last position between frames (marked as stale), so the long
+intervals of the last stages work with it.
+
 ## Testing
 
 * `tests/rs41_frame_test.c` (run with `ctest`) checks the CRC, the Reed-Solomon parity (by syndrome

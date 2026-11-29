@@ -218,6 +218,16 @@ When enabled, landed mode conserves battery after the balloon has landed. It is 
 
 Landed mode is recommended on launches that will not be immediately chased or if a delayed recovery is expected. Preliminary testing indicates that landed mode can allow transmissions to exceed 72 hours with Lithium AA batteries.
 
+Options for rockets and other short flights (the defaults keep the behaviour described above):
+
+- **Relative arming** (`LANDED_MODE_ARM_RELATIVE_METERS`): arm at a height above the launch site (the first 3D fix) instead of an absolute altitude.
+- **Altitude-stable detection** (`LANDED_MODE_DETECT_METHOD`): landed when the GPS altitude stays within a small window for a set time. Unlike the velocity method it does not require descending below the arm altitude, so a landing on a hill is detected too.
+- **Apogee timeout** (`LANDED_MODE_APOGEE_TIMEOUT_MINUTES`): treat as landed a set time after the highest altitude, e.g. when the GPS has no fix on the ground.
+- **Staged schedule** (`LANDED_MODE_STAGE1..4_INTERVAL_SECONDS` / `_DURATION_SECONDS`): up to four stages of transmit interval and duration after landing, e.g. every second for an hour, then every 5 s, 10 s and finally every minute. Stages shorter than `LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS` keep the GPS on; longer stages use the sleep / wake cycle.
+- **Messages per transmission** (`LANDED_MODE_TRANSMIT_COUNT`) and **transmitting without a fix** (`LANDED_MODE_TX_CACHED_ON_NO_FIX`).
+
+See [docs/rs41-native-mode.md](docs/rs41-native-mode.md) for a model rocket preset.
+
 ### External sensors
 
 It is possible to connect external sensors to the I²C bus.
