@@ -102,6 +102,8 @@ A rocket flies for a few minutes, may land out of sight and should stay findable
 configuration combines the native RS41 mode with the landed mode options:
 
 ```yaml
+gps:
+  dynamic_model: 8                    # airborne <4g, the highest u-blox model; boost above 4 g may still drop the fix
 landed:
   enable: true
   arm_relative_meters: 50             # armed once 50 m above the launch site
