@@ -36,8 +36,10 @@ uint16_t radio_rs41_encode(uint8_t *payload, uint16_t length, telemetry_data *te
         return 0;
     }
 
-    // Refuse to transmit with an invalid ID (for the HAM profile: a missing call sign)
-    if (!rs41_id_is_valid(RS41_ID, RS41_BAND_PROFILE == RS41_BAND_HAM)) {
+    // Refuse to transmit with an invalid ID (for the HAM profile: a missing call sign),
+    // and the call sign used for the CW identification
+    if (!rs41_id_is_valid(RS41_ID, RS41_BAND_PROFILE == RS41_BAND_HAM)
+        || (RS41_BAND_PROFILE == RS41_BAND_HAM && !rs41_id_is_valid(CALLSIGN, true))) {
         log_error("RS41: invalid RS41_ID, not transmitting\n");
         set_error_code(ERROR_RS41_INVALID_ID);
         return 0;

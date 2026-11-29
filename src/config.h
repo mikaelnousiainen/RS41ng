@@ -379,6 +379,9 @@ Setting, measured RF output power, relative DC power draw
 #define RS41_TX_POWER 3
 // Interval between frames in continuous mode (milliseconds, 1000-10000). One frame takes 600 ms.
 #define RS41_FRAME_INTERVAL_MS 1000
+// HAM profile only: CW identification "DE <CALLSIGN>" on the RS41 frequency at start-up and then every
+// this many seconds (60-1800), using CW_SPEED_WPM. It takes the place of one RS41 frame.
+#define RS41_CW_ID_INTERVAL_SECONDS 600
 
 /**
  * CATS mode settings

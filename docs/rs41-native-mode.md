@@ -49,6 +49,7 @@ used locally by other trackers.
 | `RADIO_TX_FREQUENCY_RS41` | `434475000` | Frequency in Hz |
 | `RS41_BAND_PROFILE` | `RS41_BAND_ISM` | `RS41_BAND_ISM` or `RS41_BAND_HAM` |
 | `RS41_ID` | `"ROCKET01"` | 1-8 characters `A-Z`, `0-9`, `-`; shown as the sonde serial. HAM: use `CALLSIGN` |
+| `RS41_CW_ID_INTERVAL_SECONDS` | `600` | HAM profile: CW identification `DE <CALLSIGN>` at start-up and then every N seconds (60-1800); it replaces one frame |
 | `RS41_ID_PADDING` | `' '` | Padding for IDs shorter than 8 characters |
 | `RS41_TX_POWER` | `3` | Si4032 power step 0-7 |
 | `RS41_FRAME_INTERVAL_MS` | `1000` | 1000-10000 ms. One frame takes 600 ms on air |
@@ -70,7 +71,7 @@ rs41:
 ```
 
 The firmware refuses to transmit RS41 frames (error code 42) if the ID is invalid, or, with the
-HAM profile, if it is still the RS41ng placeholder call sign `4FSKTEST`.
+HAM profile, if the ID or `CALLSIGN` is still the RS41ng placeholder call sign `4FSKTEST`.
 
 ## Receiver setup
 

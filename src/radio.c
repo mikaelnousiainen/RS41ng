@@ -34,6 +34,16 @@
 #include "radio_payload_jtencode.h"
 #include "radio_payload_fsq.h"
 
+#define RS41_CW_ID_ENABLED (RADIO_TX_RS41 && (RS41_BAND_PROFILE == RS41_BAND_HAM))
+
+#if RS41_CW_ID_ENABLED
+// HAM profile: periodic CW identification with the operator call sign on the RS41 frequency
+static char *rs41_cw_id_messages[] = {
+        "DE " CALLSIGN,
+        NULL,
+};
+#endif
+
 radio_transmit_entry radio_transmit_schedule[] = {
 #ifdef RS41
     // Si4032
@@ -120,6 +130,22 @@ radio_transmit_entry radio_transmit_schedule[] = {
                 .payload_encoder = &radio_rs41_payload_encoder,
                 .fsk_encoder_api = &raw_fsk_encoder_api,
         },
+        #if RS41_CW_ID_ENABLED
+                {
+                    .enabled = false,
+                    .radio_type = RADIO_TYPE_SI4032,
+                    .data_mode = RADIO_DATA_MODE_CW,
+                    .transmit_count = 1,
+                    .time_sync_seconds = 0,
+                    .time_sync_seconds_offset = 0,
+                    .frequency = RADIO_TX_FREQUENCY_RS41,
+                    .tx_power = RS41_TX_POWER,
+                    .symbol_rate = MORSE_WPM_TO_SYMBOL_RATE(CW_SPEED_WPM),
+                    .payload_encoder = &radio_cw_payload_encoder,
+                    .fsk_encoder_api = &morse_fsk_encoder_api,
+                    .messages = rs41_cw_id_messages,
+                },
+        #endif
         #if LANDED_MODE_ENABLE && LANDED_MODE_PIP_ENABLE
                 {
                         .enabled = false,
@@ -285,6 +311,22 @@ radio_transmit_entry radio_transmit_schedule[] = {
                     .tx_power = RS41_TX_POWER,
                     .payload_encoder = &radio_rs41_payload_encoder,
                     .fsk_encoder_api = &raw_fsk_encoder_api,
+                },
+        #endif
+        #if RS41_CW_ID_ENABLED
+                {
+                    .enabled = false,
+                    .radio_type = RADIO_TYPE_SI4032,
+                    .data_mode = RADIO_DATA_MODE_CW,
+                    .transmit_count = 1,
+                    .time_sync_seconds = 0,
+                    .time_sync_seconds_offset = 0,
+                    .frequency = RADIO_TX_FREQUENCY_RS41,
+                    .tx_power = RS41_TX_POWER,
+                    .symbol_rate = MORSE_WPM_TO_SYMBOL_RATE(CW_SPEED_WPM),
+                    .payload_encoder = &radio_cw_payload_encoder,
+                    .fsk_encoder_api = &morse_fsk_encoder_api,
+                    .messages = rs41_cw_id_messages,
                 },
         #endif
         #if RADIO_TX_LONG_TONE
@@ -1109,6 +1151,29 @@ static void radio_reset_transmit_delay_counter()
 #endif
 }
 
+#if RS41_CW_ID_ENABLED
+static bool rs41_cw_id_sent = false;
+static uint32_t rs41_cw_id_last_ms = 0;
+
+static inline bool radio_is_rs41_cw_id_entry(radio_transmit_entry *entry)
+{
+    return entry->messages == rs41_cw_id_messages;
+}
+
+// Enables the CW identification entry at start-up and then every RS41_CW_ID_INTERVAL_SECONDS
+static void radio_rs41_cw_id_tick()
+{
+    if (rs41_cw_id_sent && (HAL_GetTick() - rs41_cw_id_last_ms) < RS41_CW_ID_INTERVAL_SECONDS * 1000UL) {
+        return;
+    }
+    for (uint8_t i = 0; i < radio_transmit_entry_count; i++) {
+        if (radio_is_rs41_cw_id_entry(&radio_transmit_schedule[i])) {
+            radio_transmit_schedule[i].enabled = true;
+        }
+    }
+}
+#endif
+
 static void radio_next_transmit_entry()
 {
     radio_current_transmit_entry->current_message_index =
@@ -1119,6 +1184,13 @@ static void radio_next_transmit_entry()
 
     if (radio_current_transmit_entry->current_transmit_index == 0) {
         radio_current_transmit_entry->pass_completed = true;
+#if RS41_CW_ID_ENABLED
+        if (radio_is_rs41_cw_id_entry(radio_current_transmit_entry)) {
+            radio_current_transmit_entry->enabled = false;
+            rs41_cw_id_sent = true;
+            rs41_cw_id_last_ms = HAL_GetTick();
+        }
+#endif
 #if LANDED_MODE_ENABLE
         /* In landed PIPPING/TRANSMITTING (and throttled FAST stages), disable the entry immediately
          * so the radio cannot start another pass before landed_update()
@@ -1250,6 +1322,10 @@ static radio_transmit_entry *radio_find_ready_entry()
 
 void radio_handle_main_loop()
 {
+#if RS41_CW_ID_ENABLED
+    radio_rs41_cw_id_tick();
+#endif
+
     if (!radio_shared_state.radio_transmission_active &&
         !radio_shared_state.radio_transmission_finished) {
 
@@ -1368,7 +1444,9 @@ void radio_init()
         radio_transmit_entry *entry = &radio_transmit_schedule[i];
         switch (entry->data_mode) {
             case RADIO_DATA_MODE_CW:
-                entry->messages = cw_message_templates;
+                if (entry->messages == NULL) {
+                    entry->messages = cw_message_templates;
+                }
                 break;
             case RADIO_DATA_MODE_PIP:
                 entry->messages = pip_message_templates;

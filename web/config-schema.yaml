@@ -2272,6 +2272,18 @@ rs41:
       min: 0
       max: 7
 
+  cw_id_interval_seconds:
+    define: RS41_CW_ID_INTERVAL_SECONDS
+    label: "CW ID Interval (s)"
+    description: "HAM profile: CW identification DE <call sign> at start-up and then every this many seconds. It replaces one RS41 frame."
+    type: integer
+    default: 600
+    tier: intermediate
+    visible_when: "rs41.band_profile == 'RS41_BAND_HAM'"
+    validation:
+      min: 60
+      max: 1800
+
   frame_interval_ms:
     define: RS41_FRAME_INTERVAL_MS
     label: "Frame Interval (ms)"

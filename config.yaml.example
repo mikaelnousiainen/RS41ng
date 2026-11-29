@@ -1065,6 +1065,11 @@ rs41:
   #   constraints: range 0..7
   #   defines RS41_TX_POWER
   tx_power: 3
+  # CW ID Interval (s) — HAM profile: CW identification DE <call sign> at start-up and then every this many seconds. It replaces one RS41 frame. [intermediate]
+  #   constraints: range 60..1800
+  #   applies when: rs41.band_profile == 'RS41_BAND_HAM'
+  #   defines RS41_CW_ID_INTERVAL_SECONDS
+  cw_id_interval_seconds: 600
   # Frame Interval (ms) — Interval between frames in continuous mode. One frame takes 600 ms. [intermediate]
   #   constraints: range 1000..10000
   #   defines RS41_FRAME_INTERVAL_MS

@@ -182,6 +182,9 @@ typedef enum _sensor_type {
 #ifndef RS41_FRAME_INTERVAL_MS
 #define RS41_FRAME_INTERVAL_MS 1000
 #endif
+#ifndef RS41_CW_ID_INTERVAL_SECONDS
+#define RS41_CW_ID_INTERVAL_SECONDS 600
+#endif
 #ifndef RS41_CALIB_FIRMWARE_VERSION
 #define RS41_CALIB_FIRMWARE_VERSION 0
 #endif
@@ -225,6 +228,9 @@ typedef enum _sensor_type {
         #endif
         #if (RS41_TX_POWER < 0) || (RS41_TX_POWER > 7)
             #error "RS41 mode: RS41_TX_POWER must be 0-7"
+        #endif
+        #if (RS41_CW_ID_INTERVAL_SECONDS < 60) || (RS41_CW_ID_INTERVAL_SECONDS > 1800)
+            #error "RS41 mode, HAM profile: RS41_CW_ID_INTERVAL_SECONDS must be 60-1800"
         #endif
     #else
         #error "RS41 mode: RS41_BAND_PROFILE must be RS41_BAND_ISM or RS41_BAND_HAM"
