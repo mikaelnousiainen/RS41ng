@@ -41,6 +41,8 @@
 #define RADIO_TX_HORUS_V3_COUNT 5
 #define RADIO_TX_CATS false
 #define RADIO_TX_CATS_COUNT 1
+#define RADIO_TX_RS41 false
+#define RADIO_TX_RS41_COUNT 1
 #define RADIO_TX_LONG_TONE false
 #define RADIO_TX_LONG_TONE_COUNT 1
 #define RADIO_TX_LONG_TONE_DURATION_SECONDS 10
@@ -48,6 +50,8 @@
 // Continuous transmit mode can be enabled for *either* Horus V2 or V3, but not both. This disables all other transmission modes.
 #define RADIO_TX_HORUS_V2_CONTINUOUS false
 #define RADIO_TX_HORUS_V3_CONTINUOUS false
+// Continuous transmit mode for the native RS41 format (see the RS41 mode settings below). This disables all other transmission modes.
+#define RADIO_TX_RS41_CONTINUOUS false
 
 // Transmit frequencies for the transmitter modes
 #define RADIO_TX_FREQUENCY_CW        432501000
@@ -59,6 +63,8 @@
 #define RADIO_TX_FREQUENCY_HORUS_V3  432501000
 #define RADIO_TX_FREQUENCY_CATS      434100000
 #define RADIO_TX_FREQUENCY_LONG_TONE 432501000
+// Native RS41 mode frequency. Must be inside the window of the selected RS41_BAND_PROFILE.
+#define RADIO_TX_FREQUENCY_RS41     434475000
 
 // Enable this setting to require a GPS fix before transmitting after power-on. If GPS fix has already been established, losing lock will
 // not prevent the radio from transmitting
@@ -312,6 +318,30 @@ Setting, measured RF output power, relative DC power draw
 #define HORUS_V3_TIME_SYNC_SECONDS 0
 // Delay transmission for an N second offset, counting from the scheduled time set with TIME_SYNC_SECONDS.
 #define HORUS_V3_TIME_SYNC_OFFSET_SECONDS 0
+
+/**
+ * Native RS41 mode settings
+ *
+ * Transmits genuine Vaisala RS41 telemetry frames (4800 baud 2-FSK), so that unmodified radiosonde
+ * receivers (MySondyGo, rdzTTGOsonde, radiosonde_auto_rx) decode the tracker as an RS41.
+ * Transmitting in the 400-406 MHz meteorological band is refused at build time.
+ *
+ * IMPORTANT: disable uploads to SondeHub / radiosondy in your receivers when tracking, so that the
+ * tracker does not show up as a radiosonde on public maps. See docs/rs41-native-mode.md.
+ */
+
+// Band profile: RS41_BAND_ISM (license-free SRD band 434.040-434.790 MHz, max power step 3)
+// or RS41_BAND_HAM (licensed amateurs, 430-440 MHz excluding the 435-438 MHz satellite segment).
+#define RS41_BAND_PROFILE RS41_BAND_ISM
+// The 8-character ID shown by receivers as the sonde serial. For the HAM profile this must be your call sign.
+// Allowed characters: A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits).
+#define RS41_ID "ROCKET01"
+// Padding for IDs shorter than 8 characters
+#define RS41_ID_PADDING ' '
+// Si4032 TX power step for the RS41 mode (0-7). The ISM profile allows at most 3 (about +8 dBm).
+#define RS41_TX_POWER 3
+// Interval between frames in continuous mode (milliseconds, 1000-10000). One frame takes 600 ms.
+#define RS41_FRAME_INTERVAL_MS 1000
 
 /**
  * CATS mode settings

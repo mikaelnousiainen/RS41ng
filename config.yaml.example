@@ -123,6 +123,14 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_cats
   #   defines RADIO_TX_CATS_COUNT
   radio_tx_cats_count: 1
+  # Enable native RS41 mode — Genuine Vaisala RS41 telemetry frames, decoded by unmodified radiosonde receivers (MySondyGo, rdzTTGOsonde, auto_rx). Not available on DFM-17. [simple]
+  #   defines RADIO_TX_RS41
+  radio_tx_rs41: false
+  # RS41 Repeat Count [simple]
+  #   constraints: range 1..50
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_RS41_COUNT
+  radio_tx_rs41_count: 1
   # Enable Long Tone — Transmit a long continuous tone [intermediate]
   #   defines RADIO_TX_LONG_TONE
   radio_tx_long_tone: false
@@ -144,6 +152,10 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_horus_v3
   #   defines RADIO_TX_HORUS_V3_CONTINUOUS
   radio_tx_horus_v3_continuous: false
+  # RS41 Continuous TX — Send only RS41 frames, at the RS41 frame interval. Disables all other modes. Mutually exclusive with the Horus continuous modes. [simple]
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_RS41_CONTINUOUS
+  radio_tx_rs41_continuous: false
   # CW Frequency (Hz) [simple]
   #   constraints: range 100000000..1000000000
   #   applies when: tx_modes.radio_tx_cw
@@ -179,6 +191,11 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_cats
   #   defines RADIO_TX_FREQUENCY_CATS
   radio_tx_frequency_cats: 434100000
+  # RS41 Frequency (Hz) — ISM profile: 434052500-434777500. HAM profile: 430-440 MHz, not 435-438 MHz. Never 400-406 MHz. [simple]
+  #   constraints: range 100000000..1000000000
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_FREQUENCY_RS41
+  radio_tx_frequency_rs41: 434475000
   # Long Tone Frequency (Hz) [intermediate]
   #   constraints: range 100000000..1000000000
   #   applies when: tx_modes.radio_tx_long_tone
@@ -949,3 +966,27 @@ landed:
   #   applies when: landed.enable
   #   defines LANDED_MODE_LEDS_TRANSMIT_ONLY
   leds_transmit_only: true
+
+# ========================================================================
+# Native RS41 Mode
+# ========================================================================
+rs41:
+  # Band Profile — ISM: license-free SRD band 434.040-434.790 MHz, 10 mW ERP. HAM: licensed radio amateurs, 430-440 MHz excluding 435-438 MHz, the ID must be your call sign. [simple]
+  #   options: RS41_BAND_ISM = ISM (license-free, 434.040-434.790 MHz); RS41_BAND_HAM = HAM (licensed amateurs)
+  #   defines RS41_BAND_PROFILE
+  band_profile: RS41_BAND_ISM
+  # RS41 ID — 8-character ID shown as the sonde serial. HAM profile: your call sign. Characters A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits). [simple]
+  #   constraints: required, max 8 chars, pattern ^[A-Za-z0-9-]{1,8}$
+  #   defines RS41_ID
+  id: ROCKET01
+  # ID Padding — Character used to pad IDs shorter than 8 characters [advanced]
+  #   defines RS41_ID_PADDING
+  id_padding: ' '
+  # RS41 TX Power — Si4032 power step 0-7 (0 = -1 dBm ... 7 = +20 dBm). The ISM profile allows at most 3 (about +8 dBm). [simple]
+  #   constraints: range 0..7
+  #   defines RS41_TX_POWER
+  tx_power: 3
+  # Frame Interval (ms) — Interval between frames in continuous mode. One frame takes 600 ms. [intermediate]
+  #   constraints: range 1000..10000
+  #   defines RS41_FRAME_INTERVAL_MS
+  frame_interval_ms: 1000

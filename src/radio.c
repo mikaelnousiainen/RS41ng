@@ -29,6 +29,7 @@
 #include "radio_payload_horus_v2.h"
 #include "radio_payload_horus_v3.h"
 #include "radio_payload_cats.h"
+#include "radio_payload_rs41.h"
 #include "radio_payload_wspr.h"
 #include "radio_payload_jtencode.h"
 #include "radio_payload_fsq.h"
@@ -91,6 +92,34 @@ radio_transmit_entry radio_transmit_schedule[] = {
                     .fsk_encoder_api = &mfsk_fsk_encoder_api,
             },
         #endif
+        #if LANDED_MODE_ENABLE && LANDED_MODE_PIP_ENABLE
+                {
+                        .enabled = false,
+                        .radio_type = RADIO_TYPE_SI4032,
+                        .data_mode = RADIO_DATA_MODE_PIP,
+                        .transmit_count = RADIO_TX_PIP_COUNT,
+                        .time_sync_seconds = 0,
+                        .time_sync_seconds_offset = 0,
+                        .frequency = RADIO_TX_FREQUENCY_PIP,
+                        .tx_power = RADIO_SI4032_TX_POWER,
+                        .symbol_rate = MORSE_WPM_TO_SYMBOL_RATE(PIP_SPEED_WPM),
+                        .payload_encoder = &radio_cw_payload_encoder,
+                        .fsk_encoder_api = &morse_fsk_encoder_api,
+                },
+        #endif
+    #elif RADIO_TX_RS41_CONTINUOUS
+        {
+                .enabled = true,
+                .radio_type = RADIO_TYPE_SI4032,
+                .data_mode = RADIO_DATA_MODE_RS41,
+                .transmit_count = 1,
+                .time_sync_seconds = 0,
+                .time_sync_seconds_offset = 0,
+                .frequency = RADIO_TX_FREQUENCY_RS41,
+                .tx_power = RS41_TX_POWER,
+                .payload_encoder = &radio_rs41_payload_encoder,
+                .fsk_encoder_api = &raw_fsk_encoder_api,
+        },
         #if LANDED_MODE_ENABLE && LANDED_MODE_PIP_ENABLE
                 {
                         .enabled = false,
@@ -241,6 +270,20 @@ radio_transmit_entry radio_transmit_schedule[] = {
                     .frequency = RADIO_TX_FREQUENCY_APRS_9600,
                     .tx_power = RADIO_SI4032_TX_POWER,
                     .payload_encoder = &radio_aprs_9600_position_payload_encoder,
+                    .fsk_encoder_api = &raw_fsk_encoder_api,
+                },
+        #endif
+        #if RADIO_TX_RS41
+                {
+                    .enabled = RADIO_TX_RS41,
+                    .radio_type = RADIO_TYPE_SI4032,
+                    .data_mode = RADIO_DATA_MODE_RS41,
+                    .transmit_count = RADIO_TX_RS41_COUNT,
+                    .time_sync_seconds = 0,
+                    .time_sync_seconds_offset = 0,
+                    .frequency = RADIO_TX_FREQUENCY_RS41,
+                    .tx_power = RS41_TX_POWER,
+                    .payload_encoder = &radio_rs41_payload_encoder,
                     .fsk_encoder_api = &raw_fsk_encoder_api,
                 },
         #endif
@@ -826,6 +869,13 @@ static bool radio_start_transmit(radio_transmit_entry *entry)
                     &entry->fsk_encoder);
             entry->fsk_encoder_api->set_data(&entry->fsk_encoder, radio_current_payload_length, radio_current_payload);
             break;
+#if RADIO_TX_RS41
+        case RADIO_DATA_MODE_RS41:
+            if (radio_current_payload_length == 0) {
+                return false;
+            }
+            // fall through
+#endif
         case RADIO_DATA_MODE_CATS:
         case RADIO_DATA_MODE_APRS_9600:
             enable_gps_during_transmit = true;
@@ -973,6 +1023,9 @@ static bool radio_stop_transmit(radio_transmit_entry *entry)
             mfsk_encoder_destroy(&entry->fsk_encoder);
             break;
         case RADIO_DATA_MODE_CATS:
+#if RADIO_TX_RS41
+        case RADIO_DATA_MODE_RS41:
+#endif
             raw_encoder_destroy(&entry->fsk_encoder);
             break;
         case RADIO_DATA_MODE_WSPR:
@@ -1042,6 +1095,15 @@ static void radio_reset_transmit_delay_counter()
     }
   #endif
     radio_post_transmit_delay_counter = 0;
+#elif RADIO_TX_RS41_CONTINUOUS
+  #if LANDED_MODE_ENABLE
+    if (landed_is_active()) {
+        radio_post_transmit_delay_counter = RADIO_POST_TRANSMIT_DELAY_MS * SYSTEM_SCHEDULER_TIMER_TICKS_PER_SECOND / 1000;
+        return;
+    }
+  #endif
+    // The frame takes RS41_FRAME_AIRTIME_MS; wait for the rest of the frame interval
+    radio_post_transmit_delay_counter = (RS41_FRAME_INTERVAL_MS - RS41_FRAME_AIRTIME_MS) * SYSTEM_SCHEDULER_TIMER_TICKS_PER_SECOND / 1000;
 #else
     radio_post_transmit_delay_counter = RADIO_POST_TRANSMIT_DELAY_MS * SYSTEM_SCHEDULER_TIMER_TICKS_PER_SECOND / 1000;
 #endif

@@ -45,6 +45,30 @@ conflicts:
     message: "Continuous TX: only Horus V2 or V3 can be continuous, not both"
     condition: "tx_modes.radio_tx_horus_v2_continuous && tx_modes.radio_tx_horus_v3_continuous"
 
+  - id: rs41_continuous_vs_horus_continuous
+    message: "Continuous TX: only one of RS41, Horus V2 or Horus V3 can be continuous"
+    condition: "tx_modes.radio_tx_rs41_continuous && (tx_modes.radio_tx_horus_v2_continuous || tx_modes.radio_tx_horus_v3_continuous)"
+
+  - id: rs41_mode_on_dfm17
+    message: "The native RS41 mode needs the Si4032 transmitter and is not supported on DFM-17"
+    condition: "hardware.type == 'DFM17' && (tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous)"
+
+  - id: rs41_meteorological_band
+    message: "RS41 mode: transmitting in the 400-406 MHz meteorological band is not allowed"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && tx_modes.radio_tx_frequency_rs41 >= 400000000 && tx_modes.radio_tx_frequency_rs41 <= 406000000"
+
+  - id: rs41_ism_frequency
+    message: "RS41 mode, ISM profile: frequency must be between 434.0525 and 434.7775 MHz"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && (tx_modes.radio_tx_frequency_rs41 < 434052500 || tx_modes.radio_tx_frequency_rs41 > 434777500)"
+
+  - id: rs41_ism_power
+    message: "RS41 mode, ISM profile: TX power step must be 0-3 (10 mW ERP limit)"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && rs41.tx_power > 3"
+
+  - id: rs41_ham_frequency
+    message: "RS41 mode, HAM profile: frequency must be 430-440 MHz, outside the 435-438 MHz satellite segment"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_HAM' && (tx_modes.radio_tx_frequency_rs41 < 430000000 || tx_modes.radio_tx_frequency_rs41 > 440000000 || (tx_modes.radio_tx_frequency_rs41 >= 435000000 && tx_modes.radio_tx_frequency_rs41 <= 438000000))"
+
 # ==============================================================================
 # SECTIONS
 # ==============================================================================
@@ -245,6 +269,26 @@ tx_modes:
       min: 1
       max: 50
 
+  # --- Native RS41 ---
+  radio_tx_rs41:
+    define: RADIO_TX_RS41
+    label: "Enable native RS41 mode"
+    description: "Genuine Vaisala RS41 telemetry frames, decoded by unmodified radiosonde receivers (MySondyGo, rdzTTGOsonde, auto_rx). Not available on DFM-17."
+    type: bool
+    default: false
+    tier: simple
+
+  radio_tx_rs41_count:
+    define: RADIO_TX_RS41_COUNT
+    label: "RS41 Repeat Count"
+    type: integer
+    default: 1
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
+    validation:
+      min: 1
+      max: 50
+
   # --- Long Tone ---
   radio_tx_long_tone:
     define: RADIO_TX_LONG_TONE
@@ -295,6 +339,15 @@ tx_modes:
     default: false
     tier: intermediate
     visible_when: "tx_modes.radio_tx_horus_v3"
+
+  radio_tx_rs41_continuous:
+    define: RADIO_TX_RS41_CONTINUOUS
+    label: "RS41 Continuous TX"
+    description: "Send only RS41 frames, at the RS41 frame interval. Disables all other modes. Mutually exclusive with the Horus continuous modes."
+    type: bool
+    default: false
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
 
   # --- Frequencies ---
   radio_tx_frequency_cw:
@@ -379,6 +432,19 @@ tx_modes:
     default: 434100000
     tier: simple
     visible_when: "tx_modes.radio_tx_cats"
+    validation:
+      min: 100000000
+      max: 1000000000
+
+  radio_tx_frequency_rs41:
+    define: RADIO_TX_FREQUENCY_RS41
+    label: "RS41 Frequency (Hz)"
+    group: "Transmit Frequencies"
+    description: "ISM profile: 434052500-434777500. HAM profile: 430-440 MHz, not 435-438 MHz. Never 400-406 MHz."
+    type: frequency
+    default: 434475000
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
     validation:
       min: 100000000
       max: 1000000000
@@ -2157,6 +2223,66 @@ jt65:
 # ------------------------------------------------------------------------------
 # Landed Mode Settings
 # ------------------------------------------------------------------------------
+rs41:
+  _section: "Native RS41 Mode"
+  _description: "Native Vaisala RS41 telemetry format. Disable SondeHub / radiosondy uploads in your receivers while tracking, so the tracker does not appear on public radiosonde maps."
+  _tier: simple
+  _order: 23
+  _visible_when: "tx_modes.radio_tx_rs41"
+
+  band_profile:
+    define: RS41_BAND_PROFILE
+    label: "Band Profile"
+    description: "ISM: license-free SRD band 434.040-434.790 MHz, 10 mW ERP. HAM: licensed radio amateurs, 430-440 MHz excluding 435-438 MHz, the ID must be your call sign."
+    type: enum_constant
+    values:
+      - { value: RS41_BAND_ISM, label: "ISM (license-free, 434.040-434.790 MHz)" }
+      - { value: RS41_BAND_HAM, label: "HAM (licensed amateurs)" }
+    default: RS41_BAND_ISM
+    tier: simple
+
+  id:
+    define: RS41_ID
+    label: "RS41 ID"
+    description: "8-character ID shown as the sonde serial. HAM profile: your call sign. Characters A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits)."
+    type: string
+    default: "ROCKET01"
+    tier: simple
+    validation:
+      required: true
+      max_length: 8
+      pattern: "^[A-Za-z0-9-]{1,8}$"
+
+  id_padding:
+    define: RS41_ID_PADDING
+    label: "ID Padding"
+    description: "Character used to pad IDs shorter than 8 characters"
+    type: char
+    default: " "
+    tier: advanced
+
+  tx_power:
+    define: RS41_TX_POWER
+    label: "RS41 TX Power"
+    description: "Si4032 power step 0-7 (0 = -1 dBm ... 7 = +20 dBm). The ISM profile allows at most 3 (about +8 dBm)."
+    type: integer
+    default: 3
+    tier: simple
+    validation:
+      min: 0
+      max: 7
+
+  frame_interval_ms:
+    define: RS41_FRAME_INTERVAL_MS
+    label: "Frame Interval (ms)"
+    description: "Interval between frames in continuous mode. One frame takes 600 ms."
+    type: integer
+    default: 1000
+    tier: intermediate
+    validation:
+      min: 1000
+      max: 10000
+
 landed:
   _section: "Landed Mode"
   _description: "Battery conservation after landing. When enabled, landed mode is armed once altitude exceeds the arm threshold during ascent, then requires altitude to drop back below it before landing detection begins. After landing (velocity near zero for the stationary period), GPS and radio sleep; the system periodically wakes, acquires a fix, transmits all enabled modes once, then sleeps again. An auto-detected geofence around the landing site disables landed mode if the unit moves."

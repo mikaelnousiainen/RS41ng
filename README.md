@@ -140,6 +140,7 @@ On the internal Si4032 (RS41) and Si4063 (DFM-17) transmitters:
 - APRS (1200 baud and 9600 baud)
 - Horus 4FSK v2 and v3 (100 baud)
 - CATS (9600 baud)
+- Native Vaisala RS41 telemetry format (4800 baud, RS41 only), decodable by unmodified radiosonde receivers
 - Morse code (CW)
 - "Pip" - a short beep to indicate presence of the transmitter
 - Long Tone - continuous CW tone (useful for fox transmissions)
@@ -169,6 +170,13 @@ On an external Si5351 clock generator connected to the external I²C bus:
 #### Disabling Sondehub Upload
 
 A `via` flag exists in the Horus Binary v3 protocol that requests for a packet to **not** be uploaded to Sondehub. This is useful if RS41ng and Horus Binary v3 are being used for asset tracking at public service events. The latest version of `horusdemodlib` supports this flag.
+
+#### Notes about the native RS41 mode
+
+- Sends genuine RS41 telemetry frames, so receivers such as MySondyGo, rdzTTGOsonde and radiosonde_auto_rx decode the tracker as an ordinary RS41.
+- Two build-time band profiles: license-free ISM (434.040-434.790 MHz, 10 mW) and HAM. The 400-406 MHz meteorological band is always refused.
+- Disable SondeHub / radiosondy uploads in your receivers, so the tracker does not appear on public radiosonde maps.
+- See [docs/rs41-native-mode.md](docs/rs41-native-mode.md) for configuration and receiver setup.
 
 #### Notes about CATS
 
