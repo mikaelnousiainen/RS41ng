@@ -65,6 +65,10 @@ conflicts:
     message: "RS41 mode, ISM profile: TX power step must be 0-3 (10 mW ERP limit)"
     condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && rs41.tx_power > 3"
 
+  - id: rs41_ism_landed_pip
+    message: "RS41 mode, ISM profile: the landed-mode PIP beacon would transmit outside 434.0525-434.7775 MHz; disable landed PIP or move its frequency into the window"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && landed.enable && landed.pip_enable && (tx_modes.radio_tx_frequency_pip < 434052500 || tx_modes.radio_tx_frequency_pip > 434777500)"
+
   - id: rs41_ham_frequency
     message: "RS41 mode, HAM profile: frequency must be 430-440 MHz, outside the 435-438 MHz satellite segment"
     condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_HAM' && (tx_modes.radio_tx_frequency_rs41 < 430000000 || tx_modes.radio_tx_frequency_rs41 > 440000000 || (tx_modes.radio_tx_frequency_rs41 >= 435000000 && tx_modes.radio_tx_frequency_rs41 <= 438000000))"

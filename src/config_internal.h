@@ -216,6 +216,11 @@ typedef enum _sensor_type {
         #if (RS41_TX_POWER < 0) || (RS41_TX_POWER > 3)
             #error "RS41 mode, ISM profile: RS41_TX_POWER must be 0-3 (10 mW ERP limit)"
         #endif
+        // The landed-mode PIP beacon uses its own frequency (default 432.501 MHz, not license-free)
+        #if LANDED_MODE_ENABLE && LANDED_MODE_PIP_ENABLE && \
+            ((RADIO_TX_FREQUENCY_PIP < 434052500) || (RADIO_TX_FREQUENCY_PIP > 434777500))
+            #error "RS41 mode, ISM profile: landed-mode PIP would transmit outside 434.0525-434.7775 MHz; set LANDED_MODE_PIP_ENABLE false or RADIO_TX_FREQUENCY_PIP inside the window"
+        #endif
     #elif RS41_BAND_PROFILE == RS41_BAND_HAM
         #if (RADIO_TX_FREQUENCY_RS41 < 430000000) || (RADIO_TX_FREQUENCY_RS41 > 440000000)
             #error "RS41 mode, HAM profile: frequency must be between 430 and 440 MHz"

@@ -121,7 +121,10 @@ landed:
   stage4_interval_seconds: 60         # then every minute, GPS asleep in between
   transmit_count: 3                   # 3 frames per minute in stage 4
   tx_cached_on_no_fix: true           # send the landing position when the GPS has no fix
+  pip_enable: false                   # the PIP beacon uses its own frequency (default 432.501 MHz, not license-free)
 ```
+
+With the ISM profile the build fails if landed mode would send PIP beacons outside the ISM window.
 
 MySondyGo keeps showing the last position between frames (marked as stale), so the long
 intervals of the last stages work with it.
