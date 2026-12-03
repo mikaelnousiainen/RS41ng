@@ -32,9 +32,15 @@ void data_timer_init(uint32_t baud_rate)
 
     // The data timer assumes a 24 MHz clock source
     htim2.Instance = TIM2;
-    htim2.Init.Prescaler = 24 - 1; // tick every 1/1000000 s
+    if (24000000UL % baud_rate == 0 && 24000000UL / baud_rate <= 65536UL) {
+        // Exact rate (e.g. 4800 Bd for RS41: 5000 ticks of 24 MHz)
+        htim2.Init.Prescaler = 0;
+        htim2.Init.Period = (uint16_t) ((24000000UL / baud_rate) - 1);
+    } else {
+        htim2.Init.Prescaler = 24 - 1; // tick every 1/1000000 s
+        htim2.Init.Period = (uint16_t) ((1000000 / baud_rate) - 1);
+    }
     htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
-    htim2.Init.Period = (uint16_t) ((1000000 / baud_rate) - 1);
     htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
     htim2.Init.RepetitionCounter = 0;
     htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
