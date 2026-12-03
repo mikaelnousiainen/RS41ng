@@ -41,6 +41,8 @@
 #define RADIO_TX_HORUS_V3_COUNT 5
 #define RADIO_TX_CATS false
 #define RADIO_TX_CATS_COUNT 1
+#define RADIO_TX_RS41 false
+#define RADIO_TX_RS41_COUNT 1
 #define RADIO_TX_LONG_TONE false
 #define RADIO_TX_LONG_TONE_COUNT 1
 #define RADIO_TX_LONG_TONE_DURATION_SECONDS 10
@@ -48,6 +50,8 @@
 // Continuous transmit mode can be enabled for *either* Horus V2 or V3, but not both. This disables all other transmission modes.
 #define RADIO_TX_HORUS_V2_CONTINUOUS false
 #define RADIO_TX_HORUS_V3_CONTINUOUS false
+// Continuous transmit mode for the native RS41 format (see the RS41 mode settings below). This disables all other transmission modes.
+#define RADIO_TX_RS41_CONTINUOUS false
 
 // Transmit frequencies for the transmitter modes
 #define RADIO_TX_FREQUENCY_CW        432501000
@@ -59,6 +63,8 @@
 #define RADIO_TX_FREQUENCY_HORUS_V3  432501000
 #define RADIO_TX_FREQUENCY_CATS      434100000
 #define RADIO_TX_FREQUENCY_LONG_TONE 432501000
+// Native RS41 mode frequency. Must be inside the window of the selected RS41_BAND_PROFILE.
+#define RADIO_TX_FREQUENCY_RS41     434475000
 
 // Enable this setting to require a GPS fix before transmitting after power-on. If GPS fix has already been established, losing lock will
 // not prevent the radio from transmitting
@@ -214,6 +220,43 @@ Setting, measured RF output power, relative DC power draw
 // enabled during TRANSMITTING or PIPPING to conserve power.
 #define LANDED_MODE_LEDS_TRANSMIT_ONLY true
 
+// Arm relative to the launch site: when > 0, landed mode arms when the altitude exceeds the altitude of the
+// first 3D fix after power-on plus this many meters, instead of LANDED_MODE_ARM_ALTITUDE_METERS.
+// Rocket preset: 50
+#define LANDED_MODE_ARM_RELATIVE_METERS 0
+// Landing detection: LANDED_MODE_DETECT_VELOCITY (speed and climb below the thresholds for
+// LANDED_MODE_STATIONARY_SECONDS after descending below the arm altitude),
+// LANDED_MODE_DETECT_ALTITUDE_STABLE (altitude within +/- LANDED_MODE_ALT_STABLE_WINDOW_METERS for
+// LANDED_MODE_ALT_STABLE_SECONDS; also detects a landing above the arm altitude, e.g. on a hill)
+// or LANDED_MODE_DETECT_BOTH. Rocket preset: ALTITUDE_STABLE
+#define LANDED_MODE_DETECT_METHOD LANDED_MODE_DETECT_VELOCITY
+#define LANDED_MODE_ALT_STABLE_WINDOW_METERS 10
+#define LANDED_MODE_ALT_STABLE_SECONDS 120
+// When > 0: treat as landed this many minutes after the highest altitude if no landing was detected,
+// e.g. when the GPS has no fix on the ground. Rocket preset: 10
+#define LANDED_MODE_APOGEE_TIMEOUT_MINUTES 0
+// Post-landing schedule: up to 4 stages of {interval, duration}, used in order; a duration of 0 or
+// the last used stage lasts forever, an interval of 0 means the stage is not used. Stages with an
+// interval below LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS keep the GPS on and transmit once per
+// interval (1 = transmit as before landing); longer stages use the sleep / wake cycle with the
+// interval as the wake period. A stage 1 interval of 0 means LANDED_MODE_SLEEP_SECONDS, so the default
+// is a single stage of LANDED_MODE_SLEEP_SECONDS (the original behaviour).
+// Rocket preset: 1 s for 1 h, 5 s for 1 h, 10 s for 4 h, then 60 s forever.
+#define LANDED_MODE_STAGE1_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE1_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE2_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE2_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE3_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE3_DURATION_SECONDS 0
+#define LANDED_MODE_STAGE4_INTERVAL_SECONDS 0
+#define LANDED_MODE_STAGE4_DURATION_SECONDS 0
+#define LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS 60
+// Messages sent per mode on each landed transmission (wake-up or short-interval slot). Rocket preset: 3
+#define LANDED_MODE_TRANSMIT_COUNT 1
+// When the GPS wakes up but gets no fix, transmit anyway instead of staying silent. Modes that keep
+// the last position (such as the native RS41 mode) then send the landing position. Rocket preset: true
+#define LANDED_MODE_TX_CACHED_ON_NO_FIX false
+
 
 /* Mode specific settings */
 
@@ -312,6 +355,33 @@ Setting, measured RF output power, relative DC power draw
 #define HORUS_V3_TIME_SYNC_SECONDS 0
 // Delay transmission for an N second offset, counting from the scheduled time set with TIME_SYNC_SECONDS.
 #define HORUS_V3_TIME_SYNC_OFFSET_SECONDS 0
+
+/**
+ * Native RS41 mode settings
+ *
+ * Transmits genuine Vaisala RS41 telemetry frames (4800 baud 2-FSK), so that unmodified radiosonde
+ * receivers (MySondyGo, rdzTTGOsonde, radiosonde_auto_rx) decode the tracker as an RS41.
+ * Transmitting in the 400-406 MHz meteorological band is refused at build time.
+ *
+ * IMPORTANT: disable uploads to SondeHub / radiosondy in your receivers when tracking, so that the
+ * tracker does not show up as a radiosonde on public maps. See docs/rs41-native-mode.md.
+ */
+
+// Band profile: RS41_BAND_ISM (license-free SRD band 434.040-434.790 MHz, max power step 3)
+// or RS41_BAND_HAM (licensed amateurs, 430-440 MHz excluding the 435-438 MHz satellite segment).
+#define RS41_BAND_PROFILE RS41_BAND_ISM
+// The 8-character ID shown by receivers as the sonde serial. For the HAM profile this must be your call sign.
+// Allowed characters: A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits).
+#define RS41_ID "ROCKET01"
+// Padding for IDs shorter than 8 characters
+#define RS41_ID_PADDING ' '
+// Si4032 TX power step for the RS41 mode (0-7). The ISM profile allows at most 3 (about +8 dBm).
+#define RS41_TX_POWER 3
+// Interval between frames in continuous mode (milliseconds, 1000-10000). One frame takes 600 ms.
+#define RS41_FRAME_INTERVAL_MS 1000
+// HAM profile only: CW identification "DE <CALLSIGN>" on the RS41 frequency at start-up and then every
+// this many seconds (60-1800), using CW_SPEED_WPM. It takes the place of one RS41 frame.
+#define RS41_CW_ID_INTERVAL_SECONDS 600
 
 /**
  * CATS mode settings

@@ -41,6 +41,7 @@
 // 40-59: telemetry encoding failures
 #define ERROR_HORUS_V3_ENCODE       40
 #define ERROR_HORUS_V3_EXT_ENCODE   41
+#define ERROR_RS41_INVALID_ID       42
 
 // 60-79: radio / I2C low-level failures
 #define ERROR_I2C_BUS_BUSY          60

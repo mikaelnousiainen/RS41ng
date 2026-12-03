@@ -123,6 +123,14 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_cats
   #   defines RADIO_TX_CATS_COUNT
   radio_tx_cats_count: 1
+  # Enable native RS41 mode — Genuine Vaisala RS41 telemetry frames, decoded by unmodified radiosonde receivers (MySondyGo, rdzTTGOsonde, auto_rx). Not available on DFM-17. [simple]
+  #   defines RADIO_TX_RS41
+  radio_tx_rs41: false
+  # RS41 Repeat Count [simple]
+  #   constraints: range 1..50
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_RS41_COUNT
+  radio_tx_rs41_count: 1
   # Enable Long Tone — Transmit a long continuous tone [intermediate]
   #   defines RADIO_TX_LONG_TONE
   radio_tx_long_tone: false
@@ -144,6 +152,10 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_horus_v3
   #   defines RADIO_TX_HORUS_V3_CONTINUOUS
   radio_tx_horus_v3_continuous: false
+  # RS41 Continuous TX — Send only RS41 frames, at the RS41 frame interval. Disables all other modes. Mutually exclusive with the Horus continuous modes. [simple]
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_RS41_CONTINUOUS
+  radio_tx_rs41_continuous: false
   # CW Frequency (Hz) [simple]
   #   constraints: range 100000000..1000000000
   #   applies when: tx_modes.radio_tx_cw
@@ -179,6 +191,11 @@ tx_modes:
   #   applies when: tx_modes.radio_tx_cats
   #   defines RADIO_TX_FREQUENCY_CATS
   radio_tx_frequency_cats: 434100000
+  # RS41 Frequency (Hz) — ISM profile: 434052500-434777500. HAM profile: 430-440 MHz, not 435-438 MHz. Never 400-406 MHz. [simple]
+  #   constraints: range 100000000..1000000000
+  #   applies when: tx_modes.radio_tx_rs41
+  #   defines RADIO_TX_FREQUENCY_RS41
+  radio_tx_frequency_rs41: 434475000
   # Long Tone Frequency (Hz) [intermediate]
   #   constraints: range 100000000..1000000000
   #   applies when: tx_modes.radio_tx_long_tone
@@ -949,3 +966,111 @@ landed:
   #   applies when: landed.enable
   #   defines LANDED_MODE_LEDS_TRANSMIT_ONLY
   leds_transmit_only: true
+  # Arm Relative to Launch Site (m) — When > 0, arm when the altitude exceeds the altitude of the first 3D fix plus this many meters, instead of the absolute arm altitude. Rocket preset: 50. [advanced]
+  #   constraints: range 0..100000
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_ARM_RELATIVE_METERS
+  arm_relative_meters: 0
+  # Landing Detection — Velocity: stationary for the stationary period after descending below the arm altitude. Altitude stable: altitude within the window for the given time, also detects a landing above the arm altitude (e.g. on a hill). Rocket preset: altitude stable. [advanced]
+  #   options: LANDED_MODE_DETECT_VELOCITY = Velocity (original); LANDED_MODE_DETECT_ALTITUDE_STABLE = Altitude stable; LANDED_MODE_DETECT_BOTH = Both
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_DETECT_METHOD
+  detect_method: LANDED_MODE_DETECT_VELOCITY
+  # Altitude Stable Window (+/- m) — Altitude band for the altitude-stable method; allows for GPS altitude noise. [advanced]
+  #   constraints: range 1..1000
+  #   applies when: landed.enable && landed.detect_method != 'LANDED_MODE_DETECT_VELOCITY'
+  #   defines LANDED_MODE_ALT_STABLE_WINDOW_METERS
+  alt_stable_window_meters: 10
+  # Altitude Stable Time (s) — Time the altitude must stay within the window. [advanced]
+  #   constraints: range 10..86400
+  #   applies when: landed.enable && landed.detect_method != 'LANDED_MODE_DETECT_VELOCITY'
+  #   defines LANDED_MODE_ALT_STABLE_SECONDS
+  alt_stable_seconds: 120
+  # Apogee Timeout (min) — When > 0, treat as landed this many minutes after the highest altitude if no landing was detected, e.g. when the GPS has no fix on the ground. Rocket preset: 10. [advanced]
+  #   constraints: range 0..1440
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_APOGEE_TIMEOUT_MINUTES
+  apogee_timeout_minutes: 0
+  # Stage 1 Interval (s) — 0 = use the sleep period. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 1. [advanced]
+  #   constraints: range 0..86400
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE1_INTERVAL_SECONDS
+  stage1_interval_seconds: 0
+  # Stage 1 Duration (s) — 0 = forever. The last used stage lasts forever. Rocket preset: 3600. [advanced]
+  #   constraints: range 0..31536000
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE1_DURATION_SECONDS
+  stage1_duration_seconds: 0
+  # Stage 2 Interval (s) — 0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 5. [advanced]
+  #   constraints: range 0..86400
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE2_INTERVAL_SECONDS
+  stage2_interval_seconds: 0
+  # Stage 2 Duration (s) — 0 = forever. The last used stage lasts forever. Rocket preset: 3600. [advanced]
+  #   constraints: range 0..31536000
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE2_DURATION_SECONDS
+  stage2_duration_seconds: 0
+  # Stage 3 Interval (s) — 0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 10. [advanced]
+  #   constraints: range 0..86400
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE3_INTERVAL_SECONDS
+  stage3_interval_seconds: 0
+  # Stage 3 Duration (s) — 0 = forever. The last used stage lasts forever. Rocket preset: 14400. [advanced]
+  #   constraints: range 0..31536000
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE3_DURATION_SECONDS
+  stage3_duration_seconds: 0
+  # Stage 4 Interval (s) — 0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 60. [advanced]
+  #   constraints: range 0..86400
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE4_INTERVAL_SECONDS
+  stage4_interval_seconds: 0
+  # Stage 4 Duration (s) — 0 = forever. The last used stage lasts forever. Rocket preset: 0. [advanced]
+  #   constraints: range 0..31536000
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_STAGE4_DURATION_SECONDS
+  stage4_duration_seconds: 0
+  # GPS Sleep Threshold (s) — Stages with an interval at or above this use the GPS sleep / wake cycle. [advanced]
+  #   constraints: range 10..86400
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS
+  gps_sleep_min_interval_seconds: 60
+  # Messages per Landed Transmission — Messages sent per mode on each landed transmission. Rocket preset: 3. [advanced]
+  #   constraints: range 1..10
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_TRANSMIT_COUNT
+  transmit_count: 1
+  # Transmit Without Fix — When the GPS wakes but gets no fix, transmit anyway instead of staying silent (modes that keep the last position send the landing position). Rocket preset: on. [advanced]
+  #   applies when: landed.enable
+  #   defines LANDED_MODE_TX_CACHED_ON_NO_FIX
+  tx_cached_on_no_fix: false
+
+# ========================================================================
+# Native RS41 Mode
+# ========================================================================
+rs41:
+  # Band Profile — ISM: license-free SRD band 434.040-434.790 MHz, 10 mW ERP. HAM: licensed radio amateurs, 430-440 MHz excluding 435-438 MHz, the ID must be your call sign. [simple]
+  #   options: RS41_BAND_ISM = ISM (license-free, 434.040-434.790 MHz); RS41_BAND_HAM = HAM (licensed amateurs)
+  #   defines RS41_BAND_PROFILE
+  band_profile: RS41_BAND_ISM
+  # RS41 ID — 8-character ID shown as the sonde serial. HAM profile: your call sign. Characters A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits). [simple]
+  #   constraints: required, max 8 chars, pattern ^[A-Za-z0-9-]{1,8}$
+  #   defines RS41_ID
+  id: ROCKET01
+  # ID Padding — Character used to pad IDs shorter than 8 characters [advanced]
+  #   defines RS41_ID_PADDING
+  id_padding: ' '
+  # RS41 TX Power — Si4032 power step 0-7 (0 = -1 dBm ... 7 = +20 dBm). The ISM profile allows at most 3 (about +8 dBm). [simple]
+  #   constraints: range 0..7
+  #   defines RS41_TX_POWER
+  tx_power: 3
+  # CW ID Interval (s) — HAM profile: CW identification DE <call sign> at start-up and then every this many seconds. It replaces one RS41 frame. [intermediate]
+  #   constraints: range 60..1800
+  #   applies when: rs41.band_profile == 'RS41_BAND_HAM'
+  #   defines RS41_CW_ID_INTERVAL_SECONDS
+  cw_id_interval_seconds: 600
+  # Frame Interval (ms) — Interval between frames in continuous mode. One frame takes 600 ms. [intermediate]
+  #   constraints: range 1000..10000
+  #   defines RS41_FRAME_INTERVAL_MS
+  frame_interval_ms: 1000

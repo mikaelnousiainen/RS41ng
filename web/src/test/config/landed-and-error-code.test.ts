@@ -34,6 +34,22 @@ const LANDED_FIELDS: Array<[string, string, string | number | boolean]> = [
   ["pip_enable", "LANDED_MODE_PIP_ENABLE", true],
   ["pip_interval_seconds", "LANDED_MODE_PIP_INTERVAL_SECONDS", 10],
   ["leds_transmit_only", "LANDED_MODE_LEDS_TRANSMIT_ONLY", true],
+  ["arm_relative_meters", "LANDED_MODE_ARM_RELATIVE_METERS", 0],
+  ["detect_method", "LANDED_MODE_DETECT_METHOD", "LANDED_MODE_DETECT_VELOCITY"],
+  ["alt_stable_window_meters", "LANDED_MODE_ALT_STABLE_WINDOW_METERS", 10],
+  ["alt_stable_seconds", "LANDED_MODE_ALT_STABLE_SECONDS", 120],
+  ["apogee_timeout_minutes", "LANDED_MODE_APOGEE_TIMEOUT_MINUTES", 0],
+  ["stage1_interval_seconds", "LANDED_MODE_STAGE1_INTERVAL_SECONDS", 0],
+  ["stage1_duration_seconds", "LANDED_MODE_STAGE1_DURATION_SECONDS", 0],
+  ["stage2_interval_seconds", "LANDED_MODE_STAGE2_INTERVAL_SECONDS", 0],
+  ["stage2_duration_seconds", "LANDED_MODE_STAGE2_DURATION_SECONDS", 0],
+  ["stage3_interval_seconds", "LANDED_MODE_STAGE3_INTERVAL_SECONDS", 0],
+  ["stage3_duration_seconds", "LANDED_MODE_STAGE3_DURATION_SECONDS", 0],
+  ["stage4_interval_seconds", "LANDED_MODE_STAGE4_INTERVAL_SECONDS", 0],
+  ["stage4_duration_seconds", "LANDED_MODE_STAGE4_DURATION_SECONDS", 0],
+  ["gps_sleep_min_interval_seconds", "LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS", 60],
+  ["transmit_count", "LANDED_MODE_TRANSMIT_COUNT", 1],
+  ["tx_cached_on_no_fix", "LANDED_MODE_TX_CACHED_ON_NO_FIX", false],
 ];
 
 describe("HORUS_V3_TX_ERROR_CODE schema field", () => {

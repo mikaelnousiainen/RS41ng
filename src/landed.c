@@ -1,4 +1,5 @@
 #include "landed.h"
+#include "landed_logic.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -29,8 +30,12 @@
 #define LANDED_MAX_SCHEDULE_ENTRIES 32
 
 static landed_state state;
-static bool         descended;                /* altitude has fallen below arm threshold */
-static uint32_t     stationary_counter;       /* seconds of near-zero velocity */
+static landed_detector detector;              /* arming and landing detection (landed_logic.c) */
+static uint32_t     seconds_counter;          /* one tick per landed_update() call */
+static uint32_t     landed_at_seconds;        /* seconds_counter value at landing confirmation */
+static uint32_t     sleep_interval_seconds;   /* wake period of the current slow stage */
+static uint32_t     fast_next_slot_seconds;   /* FAST: seconds_counter value of the next transmission */
+static bool         fast_transmitting;        /* FAST: a transmission pass is in progress */
 static uint32_t     next_wake_target_ms;      /* HAL_GetTick() value at which next wake should occur (absolute) */
 static uint32_t     fix_wait_counter;         /* seconds waiting for GPS fix in ACQUIRING */
 static uint32_t     transmit_counter;         /* seconds spent in TRANSMITTING (safety timeout) */
@@ -38,9 +43,35 @@ static uint32_t     pip_counter;              /* seconds until next PIP while SL
 static uint32_t     pipping_counter;          /* seconds spent in PIPPING */
 static landed_state pip_return_state;         /* state to return to after PIPPING completes */
 static uint16_t     ok_packets_at_wake;       /* snapshot of GPS ok_packets at wake; used to detect whether new data has arrived */
-#if LANDED_MODE_TEST_SECONDS > 0
-static uint32_t     test_counter;             /* seconds of uptime in INACTIVE (bench test) */
-#endif
+
+static const landed_detector_config detector_config = {
+    .arm_altitude_m         = LANDED_MODE_ARM_ALTITUDE_METERS,
+    .arm_relative_m         = LANDED_MODE_ARM_RELATIVE_METERS,
+    .method                 = LANDED_MODE_DETECT_METHOD,
+    .climb_threshold_cm_s   = LANDED_MODE_CLIMB_THRESHOLD_CM_S,
+    .speed_threshold_cm_s   = LANDED_MODE_SPEED_THRESHOLD_CM_S,
+    .stationary_seconds     = LANDED_MODE_STATIONARY_SECONDS,
+    .alt_window_m           = LANDED_MODE_ALT_STABLE_WINDOW_METERS,
+    .alt_stable_seconds     = LANDED_MODE_ALT_STABLE_SECONDS,
+    .apogee_timeout_seconds = LANDED_MODE_APOGEE_TIMEOUT_MINUTES * 60U,
+    .test_seconds           = LANDED_MODE_TEST_SECONDS,
+};
+
+/* Post-landing schedule.  With the defaults this is a single stage
+ * {LANDED_MODE_SLEEP_SECONDS, forever}: the original behaviour. */
+static const landed_stage stages[LANDED_MAX_STAGES] = {
+    {LANDED_MODE_STAGE1_INTERVAL_SECONDS > 0 ? LANDED_MODE_STAGE1_INTERVAL_SECONDS : LANDED_MODE_SLEEP_SECONDS,
+     LANDED_MODE_STAGE1_DURATION_SECONDS},
+    {LANDED_MODE_STAGE2_INTERVAL_SECONDS, LANDED_MODE_STAGE2_DURATION_SECONDS},
+    {LANDED_MODE_STAGE3_INTERVAL_SECONDS, LANDED_MODE_STAGE3_DURATION_SECONDS},
+    {LANDED_MODE_STAGE4_INTERVAL_SECONDS, LANDED_MODE_STAGE4_DURATION_SECONDS},
+};
+
+static uint32_t current_stage_interval(void)
+{
+    uint8_t index = landed_stage_index(stages, LANDED_MAX_STAGES, seconds_counter - landed_at_seconds);
+    return stages[index].interval_seconds;
+}
 
 static int32_t      landing_lat;              /* geofence center, 1e-7 deg */
 static int32_t      landing_lon;
@@ -124,8 +155,9 @@ static void schedule_restore(void)
     schedule_saved = false;
 }
 
-/* Configure schedule for TRANSMITTING: keep all entries enabled, but reduce
- * transmit_count to 1 so each mode sends a single message per visit.  The
+/* Configure schedule for one transmission pass: the originally enabled entries,
+ * each sending LANDED_MODE_TRANSMIT_COUNT messages (1 by default).  Clears the
+ * pass flags so the caller can detect when the pass is complete.  The
  * LANDED_MODE_TRANSMIT_SECONDS safety window still bounds total duration. */
 static void schedule_set_transmit_once(void)
 {
@@ -133,12 +165,28 @@ static void schedule_set_transmit_once(void)
     uint8_t n = radio_transmit_entry_count;
     if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
     for (uint8_t i = 0; i < n; i++) {
-        if (radio_transmit_schedule[i].transmit_count > 1 && radio_transmit_schedule[i].data_mode != RADIO_DATA_MODE_PIP) {
-            radio_transmit_schedule[i].transmit_count = 1;
+        radio_transmit_schedule[i].enabled = saved_enabled[i];
+        if (radio_transmit_schedule[i].data_mode != RADIO_DATA_MODE_PIP) {
+            radio_transmit_schedule[i].transmit_count = LANDED_MODE_TRANSMIT_COUNT;
         }
+        radio_transmit_schedule[i].pass_completed = false;
+        radio_transmit_schedule[i].current_transmit_index = 0;
     }
 }
 
+static bool schedule_pass_complete(void)
+{
+    uint8_t n = radio_transmit_entry_count;
+    if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
+    for (uint8_t i = 0; i < n; i++) {
+        if (radio_transmit_schedule[i].enabled && !radio_transmit_schedule[i].pass_completed) {
+            return false;
+        }
+    }
+    return true;
+}
+
+#if LANDED_MODE_PIP_ENABLE
 /* Configure schedule for PIPPING: disable every entry except PIP modes so the
  * normal main loop only fires a PIP. */
 static void schedule_set_pip_only(void)
@@ -173,6 +221,7 @@ static void start_pipping(void)
     state           = LANDED_STATE_PIPPING;
     pipping_counter = 0;
 }
+#endif
 
 /* Transition to SLEEPING with an absolute-time-anchored wake target.  Pass
  * first_time=true on the very first SLEEPING entry (from STABILIZING) to
@@ -184,12 +233,13 @@ static void start_pipping(void)
 static void enter_sleeping(bool first_time)
 {
     uint32_t now = HAL_GetTick();
+    sleep_interval_seconds = current_stage_interval();
     if (first_time) {
-        next_wake_target_ms = now + LANDED_MODE_SLEEP_SECONDS * 1000U;
+        next_wake_target_ms = now + sleep_interval_seconds * 1000U;
     } else {
-        next_wake_target_ms += LANDED_MODE_SLEEP_SECONDS * 1000U;
+        next_wake_target_ms += sleep_interval_seconds * 1000U;
         if ((int32_t)(now - next_wake_target_ms) > 0) {
-            next_wake_target_ms = now + LANDED_MODE_SLEEP_SECONDS * 1000U;
+            next_wake_target_ms = now + sleep_interval_seconds * 1000U;
         }
     }
     state       = LANDED_STATE_SLEEPING;
@@ -273,14 +323,54 @@ static bool geofence_violated(const gps_data *gps)
 }
 
 /* --------------------------------------------------------------------------
+ * Stage handling
+ * -------------------------------------------------------------------------- */
+
+/* Enter FAST mode: the GPS stays on and the tracker transmits once per stage
+ * interval.  Used for stages shorter than LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS,
+ * where putting the GPS to sleep between transmissions would not save power. */
+static void enter_fast(void)
+{
+    state                  = LANDED_STATE_FAST;
+    fast_transmitting      = false;
+    fast_next_slot_seconds = seconds_counter;
+}
+
+/* Continue in the stage that is due now; the GPS is awake when this is called.
+ * Returns true when the normal radio loop should run. */
+static bool enter_current_stage(bool first_time)
+{
+    if (current_stage_interval() < LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS) {
+        enter_fast();
+        return true;
+    }
+    schedule_restore();
+    gps_sleep();
+    radio_inhibit();
+    enter_sleeping(first_time);
+    return false;
+}
+
+static void return_to_armed(void)
+{
+    schedule_restore();
+    landed_detector_rearm(&detector);
+    state = LANDED_STATE_ARMED;
+}
+
+/* --------------------------------------------------------------------------
  * Public API
  * -------------------------------------------------------------------------- */
 
 void landed_init(void)
 {
     state               = LANDED_STATE_INACTIVE;
-    descended           = false;
-    stationary_counter  = 0;
+    landed_detector_init(&detector, &detector_config);
+    seconds_counter     = 0;
+    landed_at_seconds   = 0;
+    sleep_interval_seconds = LANDED_MODE_SLEEP_SECONDS;
+    fast_next_slot_seconds = 0;
+    fast_transmitting   = false;
     next_wake_target_ms = 0;
     fix_wait_counter    = 0;
     transmit_counter    = 0;
@@ -291,9 +381,6 @@ void landed_init(void)
     landing_lat         = 0;
     landing_lon         = 0;
     schedule_saved      = false;
-#if LANDED_MODE_TEST_SECONDS > 0
-    test_counter        = 0;
-#endif
     log_info("LANDED: Module initialized\n");
 }
 
@@ -304,79 +391,109 @@ bool landed_is_active(void)
     return state != LANDED_STATE_INACTIVE && state != LANDED_STATE_ARMED;
 }
 
-static inline bool velocity_stationary(const gps_data *gps)
+bool landed_radio_single_pass(void)
 {
-    int32_t climb = gps->climb_cm_per_second;
-    if (climb < 0) climb = -climb;
-    return (climb < LANDED_MODE_CLIMB_THRESHOLD_CM_S)
-        && (gps->ground_speed_cm_per_second < LANDED_MODE_SPEED_THRESHOLD_CM_S);
+    return state == LANDED_STATE_PIPPING || state == LANDED_STATE_TRANSMITTING
+        || (state == LANDED_STATE_FAST && fast_transmitting);
+}
+
+bool landed_is_fast_unthrottled(void)
+{
+    return state == LANDED_STATE_FAST && current_stage_interval() <= 1;
+}
+
+static inline const char *landed_event_name(landed_detector_event event)
+{
+    switch (event) {
+        case LANDED_EVENT_LANDED_VELOCITY:        return "stationary";
+        case LANDED_EVENT_LANDED_ALTITUDE_STABLE: return "altitude stable";
+        case LANDED_EVENT_LANDED_APOGEE_TIMEOUT:  return "apogee timeout";
+        default:                                  return "?";
+    }
+}
+
+/* Runs the detector while not landed; returns true when a landing was confirmed. */
+static bool update_detector(gps_data *gps)
+{
+    landed_detector_event event = landed_detector_update(&detector, gps);
+    switch (detector.phase) {
+        case LANDED_PHASE_INACTIVE:    state = LANDED_STATE_INACTIVE; break;
+        case LANDED_PHASE_ARMED:       state = LANDED_STATE_ARMED; break;
+        case LANDED_PHASE_STABILIZING: state = LANDED_STATE_STABILIZING; break;
+        case LANDED_PHASE_LANDED:      break;
+    }
+    if (event == LANDED_EVENT_ARMED) {
+        log_info("LANDED: Armed at %ld m\n", gps->altitude_mm / 1000);
+    }
+    if (event < LANDED_EVENT_LANDED_VELOCITY) {
+        return false;
+    }
+
+    /* Latch the landing position (last valid fix) as the geofence center. */
+    if (detector.has_last_fix) {
+        landing_lat = detector.last_latitude_degrees_10000000;
+        landing_lon = detector.last_longitude_degrees_10000000;
+    } else {
+        landing_lat = gps->latitude_degrees_10000000;
+        landing_lon = gps->longitude_degrees_10000000;
+    }
+    landed_at_seconds = seconds_counter;
+    log_info("LANDED: Landing confirmed (%s)\n", landed_event_name(event));
+    return true;
 }
 
 bool landed_update(gps_data *gps)
 {
-    int32_t altitude_m = gps->altitude_mm / 1000;
+    seconds_counter++;
 
     switch (state) {
 
     case LANDED_STATE_INACTIVE:
-#if LANDED_MODE_TEST_SECONDS > 0
-        test_counter++;
-        if (test_counter >= LANDED_MODE_TEST_SECONDS) {
-            log_info("LANDED: Bench test timer expired; entering STABILIZING\n");
-            descended = true;
-            state              = LANDED_STATE_STABILIZING;
-            stationary_counter = 1;
-            return true;
-        }
-#endif
-        if (GPS_HAS_FIX(*gps) && altitude_m > LANDED_MODE_ARM_ALTITUDE_METERS) {
-            log_info("LANDED: Armed at %ld m\n", altitude_m);
-            state     = LANDED_STATE_ARMED;
-            descended = false;
-        }
-        return true;
-
     case LANDED_STATE_ARMED:
-        /* Track whether we have descended back below the arm threshold. */
-        if (GPS_HAS_FIX(*gps)) {
-            if (altitude_m < LANDED_MODE_ARM_ALTITUDE_METERS) {
-                if (!descended) {
-                    log_info("LANDED: Descended below arm altitude\n");
-                    descended = true;
-                }
-            } else if (descended) {
-                log_info("LANDED: Re-ascended above arm altitude\n");
-                descended = false;
-            }
-
-            if (descended && velocity_stationary(gps)) {
-                state = LANDED_STATE_STABILIZING;
-                stationary_counter = 1;
-            }
+    case LANDED_STATE_STABILIZING:
+        if (update_detector(gps)) {
+            enter_current_stage(true);
         }
         return true;
 
-    case LANDED_STATE_STABILIZING:
-#if LANDED_MODE_TEST_SECONDS > 0
-        /* Bench test: skip GPS/velocity checks to allow indoor testing. */
-#else
-        if (!GPS_HAS_FIX(*gps) || !velocity_stationary(gps)) {
-            state = LANDED_STATE_ARMED;
-            stationary_counter = 0;
+    case LANDED_STATE_FAST:
+    {
+        if (geofence_violated(gps)) {
+            log_info("LANDED: Geofence violated; returning to ARMED\n");
+            return_to_armed();
             return true;
         }
-#endif
-        stationary_counter++;
-        if (stationary_counter >= LANDED_MODE_STATIONARY_SECONDS) {
-            /* Latch landing position as the (possibly new) geofence center. */
-            landing_lat = gps->latitude_degrees_10000000;
-            landing_lon = gps->longitude_degrees_10000000;
-            log_info("LANDED: Landing confirmed; entering sleep\n");
-            gps_sleep();
-            radio_inhibit();
-            enter_sleeping(true);
+        uint32_t interval = current_stage_interval();
+        if (interval >= LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS) {
+            log_info("LANDED: Next stage, %lu s interval; GPS sleeps between transmissions\n", interval);
+            return enter_current_stage(true);
+        }
+        if (interval <= 1) {
+            /* Transmit continuously as before landing. */
+            schedule_restore();
+            fast_transmitting = false;
+            return true;
+        }
+        if (fast_transmitting) {
+            /* radio.c disables each entry when its pass completes (landed_radio_single_pass). */
+            if (schedule_pass_complete()) {
+                fast_transmitting = false;
+            }
+        } else if ((int32_t)(seconds_counter - fast_next_slot_seconds) >= 0) {
+            schedule_set_transmit_once();
+            fast_transmitting      = true;
+            fast_next_slot_seconds = seconds_counter + interval;
+        } else {
+            /* Between transmissions: nothing enabled. */
+            schedule_save_if_needed();
+            uint8_t n = radio_transmit_entry_count;
+            if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
+            for (uint8_t i = 0; i < n; i++) {
+                radio_transmit_schedule[i].enabled = false;
+            }
         }
         return true;
+    }
 
     case LANDED_STATE_SLEEPING:
     {
@@ -409,12 +526,12 @@ bool landed_update(gps_data *gps)
         /* Check if any PIP entry has completed its full pass of
          * RADIO_TX_PIP_COUNT transmissions.  The pass_completed flag is set
          * by the radio state machine when current_transmit_index wraps to 0
-         * and persists until we clear it — no timing window to miss. */
+         * and persists until we clear it - no timing window to miss. */
         {
             uint8_t n = radio_transmit_entry_count;
             if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
             for (uint8_t i = 0; i < n; i++) {
-                /* Note: do NOT check `enabled` here — radio_next_transmit_entry()
+                /* Note: do NOT check `enabled` here - radio_next_transmit_entry()
                  * auto-disables the entry at the same moment it sets pass_completed
                  * during PIPPING, so the two flags are never both true together. */
                 if (radio_transmit_schedule[i].data_mode == RADIO_DATA_MODE_PIP
@@ -456,52 +573,34 @@ bool landed_update(gps_data *gps)
         bool have_fix       = GPS_HAS_FIX(*gps);
 
         if (gps_responding && have_fix) {
-            /* Fresh, current fix from this wake cycle — normal path. */
+            /* Fresh, current fix from this wake cycle - normal path. */
             if (geofence_violated(gps)) {
                 log_info("LANDED: Geofence violated; returning to ARMED\n");
-                schedule_restore();
-                state     = LANDED_STATE_ARMED;
-                descended = false;  /* unknown altitude relationship */
+                return_to_armed();
                 return true;
             }
             log_info("LANDED: Starting transmit cycle (fresh fix)\n");
             schedule_set_transmit_once();
-            /* Clear pass_completed on all enabled entries so we detect
-             * when each one finishes its single transmission. */
-            {
-                uint8_t n = radio_transmit_entry_count;
-                if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
-                for (uint8_t i = 0; i < n; i++) {
-                    radio_transmit_schedule[i].pass_completed = false;
-                    radio_transmit_schedule[i].current_transmit_index = 0;
-                }
-            }
             state            = LANDED_STATE_TRANSMITTING;
             transmit_counter = 0;
             return true;
         }
 
         if (fix_wait_counter >= LANDED_MODE_GPS_FIX_TIMEOUT_SECONDS) {
-            if (!gps_responding && have_fix) {
-                /* Wake failed, but the prior fix is still in the gps_data
-                 * struct (we do not clear on wake).  Transmit it as a
-                 * cached fallback — better than silence.  Skip geofence:
-                 * cached lat/lon is by definition near the landing site. */
-                log_info("LANDED: GPS wake failed; transmitting cached position\n");
+            bool cached = !gps_responding && have_fix;
+            /* Optionally also transmit when the GPS answers but has no fix:
+             * modes that hold the last position (e.g. RS41) still send it. */
+            bool no_fix_tx = LANDED_MODE_TX_CACHED_ON_NO_FIX && gps_responding && !have_fix;
+            if (cached || no_fix_tx) {
+                /* Skip geofence: the cached position is by definition the landing site. */
+                log_info(cached ? "LANDED: GPS wake failed; transmitting cached position\n"
+                                : "LANDED: No GPS fix; transmitting last position\n");
                 schedule_set_transmit_once();
-                {
-                    uint8_t n = radio_transmit_entry_count;
-                    if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
-                    for (uint8_t i = 0; i < n; i++) {
-                        radio_transmit_schedule[i].pass_completed = false;
-                        radio_transmit_schedule[i].current_transmit_index = 0;
-                    }
-                }
                 state            = LANDED_STATE_TRANSMITTING;
                 transmit_counter = 0;
                 return true;
             }
-            /* No usable data at all — silent sleep, retry next cycle. */
+            /* No usable data at all - silent sleep, retry next cycle. */
             log_info("LANDED: GPS fix timeout; no usable data, returning to sleep\n");
             gps_sleep();
             radio_inhibit();
@@ -522,29 +621,20 @@ bool landed_update(gps_data *gps)
 
     case LANDED_STATE_TRANSMITTING:
         transmit_counter++;
-        /* Detect completion: each enabled entry has transmit_count=1.
-         * The radio sets pass_completed when current_transmit_index wraps
-         * to 0 after finishing a pass.  Once every enabled entry has its
-         * flag set, the full cycle is done. */
-        {
-            uint8_t n = radio_transmit_entry_count;
-            if (n > LANDED_MAX_SCHEDULE_ENTRIES) n = LANDED_MAX_SCHEDULE_ENTRIES;
-            bool all_done = true;
-            for (uint8_t i = 0; i < n; i++) {
-                if (radio_transmit_schedule[i].enabled
-                    && !radio_transmit_schedule[i].pass_completed) {
-                    all_done = false;
-                    break;
-                }
+        /* Each enabled entry sends LANDED_MODE_TRANSMIT_COUNT messages; the
+         * radio sets pass_completed when the pass wraps.  Once every enabled
+         * entry has its flag set, the cycle is done. */
+        if (schedule_pass_complete() && transmit_counter > 1) {
+            log_info("LANDED: Transmit cycle complete\n");
+            schedule_restore();
+            if (current_stage_interval() < LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS) {
+                enter_fast();
+                return true;
             }
-            if (all_done && transmit_counter > 1) {
-                log_info("LANDED: Transmit cycle complete; back to sleep\n");
-                schedule_restore();
-                gps_sleep();
-                radio_inhibit();
-                enter_sleeping(false);
-                return false;
-            }
+            gps_sleep();
+            radio_inhibit();
+            enter_sleeping(false);
+            return false;
         }
         if (transmit_counter >= LANDED_MODE_TRANSMIT_SECONDS) {
             log_info("LANDED: Transmit safety timeout; back to sleep\n");
@@ -566,6 +656,8 @@ bool landed_update(gps_data *gps)
 void         landed_init(void)                 { }
 landed_state landed_get_state(void)            { return LANDED_STATE_INACTIVE; }
 bool         landed_is_active(void)            { return false; }
+bool         landed_radio_single_pass(void)    { return false; }
+bool         landed_is_fast_unthrottled(void)  { return false; }
 bool         landed_update(gps_data *gps)      { (void)gps; return true; }
 
 #endif  /* LANDED_MODE_ENABLE */

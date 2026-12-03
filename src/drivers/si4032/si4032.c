@@ -54,6 +54,11 @@ uint16_t si4032_start_tx(uint8_t *data, int len)
 {
     const uint8_t buffer_size = 64;
 
+    // READY mode (crystal on): FIFO writes are lost while the chip is in standby, which is
+    // where the previous transmission may have left it
+    si4032_write(0x07, 0x01);
+    delay_ms(2);
+
     // No TX header
     // Fixed packet length (don't transmit length)
     si4032_write(0x33, 0b00001000);
@@ -102,19 +107,29 @@ uint16_t si4032_start_tx(uint8_t *data, int len)
 // If less than len, you will need to keep calling this
 uint16_t si4032_refill_buffer(uint8_t *data, int len, bool *overflow)
 {
-    uint8_t interrupts;
+    // Top up only when the FIFO is almost empty (at or below the 0x7D threshold of 16 bytes),
+    // with at most 64 - 16 - 1 bytes, so the 64-byte FIFO never overflows
+    const int chunk = 64 - 16 - 1;
     int i = 0;
+    uint32_t idle_us = 0;
 
     while (i < len) {
-        do {
-            si4032_write(0x7F, data[i]);
-            i++;
-            delay_us(10);
-
-            interrupts = si4032_read(0x03);
-        } while ((interrupts & 0x20) && i < len);
-
-        delay_us(500);
+        uint8_t interrupts = si4032_read(0x03);
+        if (interrupts & 0x80) {
+            *overflow = true;   // ifferr: FIFO underflow / overflow
+        }
+        if (interrupts & 0x20) {
+            for (int n = 0; n < chunk && i < len; n++) {
+                si4032_write(0x7F, data[i++]);
+            }
+            idle_us = 0;
+        } else {
+            delay_us(100);
+            idle_us += 100;
+            if (idle_us > 1000000) {
+                break;   // the FIFO never drained: give up instead of hanging
+            }
+        }
     }
 
     return i;

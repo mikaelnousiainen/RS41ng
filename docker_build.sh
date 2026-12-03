@@ -32,8 +32,13 @@ fi
 # Determine hardware type from the config file for CMake flags
 CMAKE_EXTRA_FLAGS=""
 if [ -f "${SOURCE_PATH}/${CONFIG_FILE}" ]; then
-    # Extract hardware type from YAML (simple grep, avoids needing a YAML parser)
-    HW_TYPE=$(grep -A1 '^hardware:' "${SOURCE_PATH}/${CONFIG_FILE}" | grep 'type:' | sed 's/.*type:\s*//' | tr -d '[:space:]"'"'")
+    # Extract hardware type from YAML (avoids needing a YAML parser): the first "type:" key
+    # inside the hardware: section, skipping comment lines (config.yaml.example has comments
+    # between "hardware:" and "type:")
+    HW_TYPE=$(awk '/^hardware:/ {in_hw = 1; next}
+        in_hw && /^[^[:space:]#]/ {exit}
+        in_hw && /^[[:space:]]+type:/ {sub(/^[[:space:]]+type:[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); print; exit}' \
+        "${SOURCE_PATH}/${CONFIG_FILE}" | tr -d '[:space:]"'"'")
     if [ -n "${HW_TYPE}" ]; then
         echo "Using hardware type from ${CONFIG_FILE}: ${HW_TYPE}"
         case "${HW_TYPE}" in

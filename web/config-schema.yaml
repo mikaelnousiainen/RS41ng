@@ -45,6 +45,34 @@ conflicts:
     message: "Continuous TX: only Horus V2 or V3 can be continuous, not both"
     condition: "tx_modes.radio_tx_horus_v2_continuous && tx_modes.radio_tx_horus_v3_continuous"
 
+  - id: rs41_continuous_vs_horus_continuous
+    message: "Continuous TX: only one of RS41, Horus V2 or Horus V3 can be continuous"
+    condition: "tx_modes.radio_tx_rs41_continuous && (tx_modes.radio_tx_horus_v2_continuous || tx_modes.radio_tx_horus_v3_continuous)"
+
+  - id: rs41_mode_on_dfm17
+    message: "The native RS41 mode needs the Si4032 transmitter and is not supported on DFM-17"
+    condition: "hardware.type == 'DFM17' && (tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous)"
+
+  - id: rs41_meteorological_band
+    message: "RS41 mode: transmitting in the 400-406 MHz meteorological band is not allowed"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && tx_modes.radio_tx_frequency_rs41 >= 400000000 && tx_modes.radio_tx_frequency_rs41 <= 406000000"
+
+  - id: rs41_ism_frequency
+    message: "RS41 mode, ISM profile: frequency must be between 434.0525 and 434.7775 MHz"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && (tx_modes.radio_tx_frequency_rs41 < 434052500 || tx_modes.radio_tx_frequency_rs41 > 434777500)"
+
+  - id: rs41_ism_power
+    message: "RS41 mode, ISM profile: TX power step must be 0-3 (10 mW ERP limit)"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && rs41.tx_power > 3"
+
+  - id: rs41_ism_landed_pip
+    message: "RS41 mode, ISM profile: the landed-mode PIP beacon would transmit outside 434.0525-434.7775 MHz; disable landed PIP or move its frequency into the window"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_ISM' && landed.enable && landed.pip_enable && (tx_modes.radio_tx_frequency_pip < 434052500 || tx_modes.radio_tx_frequency_pip > 434777500)"
+
+  - id: rs41_ham_frequency
+    message: "RS41 mode, HAM profile: frequency must be 430-440 MHz, outside the 435-438 MHz satellite segment"
+    condition: "(tx_modes.radio_tx_rs41 || tx_modes.radio_tx_rs41_continuous) && rs41.band_profile == 'RS41_BAND_HAM' && (tx_modes.radio_tx_frequency_rs41 < 430000000 || tx_modes.radio_tx_frequency_rs41 > 440000000 || (tx_modes.radio_tx_frequency_rs41 >= 435000000 && tx_modes.radio_tx_frequency_rs41 <= 438000000))"
+
 # ==============================================================================
 # SECTIONS
 # ==============================================================================
@@ -245,6 +273,26 @@ tx_modes:
       min: 1
       max: 50
 
+  # --- Native RS41 ---
+  radio_tx_rs41:
+    define: RADIO_TX_RS41
+    label: "Enable native RS41 mode"
+    description: "Genuine Vaisala RS41 telemetry frames, decoded by unmodified radiosonde receivers (MySondyGo, rdzTTGOsonde, auto_rx). Not available on DFM-17."
+    type: bool
+    default: false
+    tier: simple
+
+  radio_tx_rs41_count:
+    define: RADIO_TX_RS41_COUNT
+    label: "RS41 Repeat Count"
+    type: integer
+    default: 1
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
+    validation:
+      min: 1
+      max: 50
+
   # --- Long Tone ---
   radio_tx_long_tone:
     define: RADIO_TX_LONG_TONE
@@ -295,6 +343,15 @@ tx_modes:
     default: false
     tier: intermediate
     visible_when: "tx_modes.radio_tx_horus_v3"
+
+  radio_tx_rs41_continuous:
+    define: RADIO_TX_RS41_CONTINUOUS
+    label: "RS41 Continuous TX"
+    description: "Send only RS41 frames, at the RS41 frame interval. Disables all other modes. Mutually exclusive with the Horus continuous modes."
+    type: bool
+    default: false
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
 
   # --- Frequencies ---
   radio_tx_frequency_cw:
@@ -379,6 +436,19 @@ tx_modes:
     default: 434100000
     tier: simple
     visible_when: "tx_modes.radio_tx_cats"
+    validation:
+      min: 100000000
+      max: 1000000000
+
+  radio_tx_frequency_rs41:
+    define: RADIO_TX_FREQUENCY_RS41
+    label: "RS41 Frequency (Hz)"
+    group: "Transmit Frequencies"
+    description: "ISM profile: 434052500-434777500. HAM profile: 430-440 MHz, not 435-438 MHz. Never 400-406 MHz."
+    type: frequency
+    default: 434475000
+    tier: simple
+    visible_when: "tx_modes.radio_tx_rs41"
     validation:
       min: 100000000
       max: 1000000000
@@ -2157,6 +2227,78 @@ jt65:
 # ------------------------------------------------------------------------------
 # Landed Mode Settings
 # ------------------------------------------------------------------------------
+rs41:
+  _section: "Native RS41 Mode"
+  _description: "Native Vaisala RS41 telemetry format. Disable SondeHub / radiosondy uploads in your receivers while tracking, so the tracker does not appear on public radiosonde maps."
+  _tier: simple
+  _order: 23
+  _visible_when: "tx_modes.radio_tx_rs41"
+
+  band_profile:
+    define: RS41_BAND_PROFILE
+    label: "Band Profile"
+    description: "ISM: license-free SRD band 434.040-434.790 MHz, 10 mW ERP. HAM: licensed radio amateurs, 430-440 MHz excluding 435-438 MHz, the ID must be your call sign."
+    type: enum_constant
+    values:
+      - { value: RS41_BAND_ISM, label: "ISM (license-free, 434.040-434.790 MHz)" }
+      - { value: RS41_BAND_HAM, label: "HAM (licensed amateurs)" }
+    default: RS41_BAND_ISM
+    tier: simple
+
+  id:
+    define: RS41_ID
+    label: "RS41 ID"
+    description: "8-character ID shown as the sonde serial. HAM profile: your call sign. Characters A-Z, 0-9 and '-'. Avoid IDs that look like real Vaisala serials (a letter followed by 7 digits)."
+    type: string
+    default: "ROCKET01"
+    tier: simple
+    validation:
+      required: true
+      max_length: 8
+      pattern: "^[A-Za-z0-9-]{1,8}$"
+
+  id_padding:
+    define: RS41_ID_PADDING
+    label: "ID Padding"
+    description: "Character used to pad IDs shorter than 8 characters"
+    type: char
+    default: " "
+    tier: advanced
+
+  tx_power:
+    define: RS41_TX_POWER
+    label: "RS41 TX Power"
+    description: "Si4032 power step 0-7 (0 = -1 dBm ... 7 = +20 dBm). The ISM profile allows at most 3 (about +8 dBm)."
+    type: integer
+    default: 3
+    tier: simple
+    validation:
+      min: 0
+      max: 7
+
+  cw_id_interval_seconds:
+    define: RS41_CW_ID_INTERVAL_SECONDS
+    label: "CW ID Interval (s)"
+    description: "HAM profile: CW identification DE <call sign> at start-up and then every this many seconds. It replaces one RS41 frame."
+    type: integer
+    default: 600
+    tier: intermediate
+    visible_when: "rs41.band_profile == 'RS41_BAND_HAM'"
+    validation:
+      min: 60
+      max: 1800
+
+  frame_interval_ms:
+    define: RS41_FRAME_INTERVAL_MS
+    label: "Frame Interval (ms)"
+    description: "Interval between frames in continuous mode. One frame takes 600 ms."
+    type: integer
+    default: 1000
+    tier: intermediate
+    validation:
+      min: 1000
+      max: 10000
+
 landed:
   _section: "Landed Mode"
   _description: "Battery conservation after landing. When enabled, landed mode is armed once altitude exceeds the arm threshold during ascent, then requires altitude to drop back below it before landing detection begins. After landing (velocity near zero for the stationary period), GPS and radio sleep; the system periodically wakes, acquires a fix, transmits all enabled modes once, then sleeps again. An auto-detected geofence around the landing site disables landed mode if the unit moves."
@@ -2294,6 +2436,197 @@ landed:
     description: "When true, LEDs are forced off during landed sleep/acquire states and only enabled during TRANSMITTING or PIPPING to conserve power."
     type: bool
     default: true
+    tier: advanced
+    visible_when: "landed.enable"
+
+  # --- Rocket-oriented extensions (defaults keep the original behaviour) ---
+  arm_relative_meters:
+    define: LANDED_MODE_ARM_RELATIVE_METERS
+    label: "Arm Relative to Launch Site (m)"
+    description: "When > 0, arm when the altitude exceeds the altitude of the first 3D fix plus this many meters, instead of the absolute arm altitude. Rocket preset: 50."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 100000
+
+  detect_method:
+    define: LANDED_MODE_DETECT_METHOD
+    label: "Landing Detection"
+    description: "Velocity: stationary for the stationary period after descending below the arm altitude. Altitude stable: altitude within the window for the given time, also detects a landing above the arm altitude (e.g. on a hill). Rocket preset: altitude stable."
+    type: enum_constant
+    values:
+      - { value: LANDED_MODE_DETECT_VELOCITY, label: "Velocity (original)" }
+      - { value: LANDED_MODE_DETECT_ALTITUDE_STABLE, label: "Altitude stable" }
+      - { value: LANDED_MODE_DETECT_BOTH, label: "Both" }
+    default: LANDED_MODE_DETECT_VELOCITY
+    tier: advanced
+    visible_when: "landed.enable"
+
+  alt_stable_window_meters:
+    define: LANDED_MODE_ALT_STABLE_WINDOW_METERS
+    label: "Altitude Stable Window (+/- m)"
+    description: "Altitude band for the altitude-stable method; allows for GPS altitude noise."
+    type: integer
+    default: 10
+    tier: advanced
+    visible_when: "landed.enable && landed.detect_method != 'LANDED_MODE_DETECT_VELOCITY'"
+    validation:
+      min: 1
+      max: 1000
+
+  alt_stable_seconds:
+    define: LANDED_MODE_ALT_STABLE_SECONDS
+    label: "Altitude Stable Time (s)"
+    description: "Time the altitude must stay within the window."
+    type: integer
+    default: 120
+    tier: advanced
+    visible_when: "landed.enable && landed.detect_method != 'LANDED_MODE_DETECT_VELOCITY'"
+    validation:
+      min: 10
+      max: 86400
+
+  apogee_timeout_minutes:
+    define: LANDED_MODE_APOGEE_TIMEOUT_MINUTES
+    label: "Apogee Timeout (min)"
+    description: "When > 0, treat as landed this many minutes after the highest altitude if no landing was detected, e.g. when the GPS has no fix on the ground. Rocket preset: 10."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 1440
+
+  stage1_interval_seconds:
+    define: LANDED_MODE_STAGE1_INTERVAL_SECONDS
+    label: "Stage 1 Interval (s)"
+    description: "0 = use the sleep period. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 1."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 86400
+
+  stage1_duration_seconds:
+    define: LANDED_MODE_STAGE1_DURATION_SECONDS
+    label: "Stage 1 Duration (s)"
+    description: "0 = forever. The last used stage lasts forever. Rocket preset: 3600."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 31536000
+
+  stage2_interval_seconds:
+    define: LANDED_MODE_STAGE2_INTERVAL_SECONDS
+    label: "Stage 2 Interval (s)"
+    description: "0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 5."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 86400
+
+  stage2_duration_seconds:
+    define: LANDED_MODE_STAGE2_DURATION_SECONDS
+    label: "Stage 2 Duration (s)"
+    description: "0 = forever. The last used stage lasts forever. Rocket preset: 3600."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 31536000
+
+  stage3_interval_seconds:
+    define: LANDED_MODE_STAGE3_INTERVAL_SECONDS
+    label: "Stage 3 Interval (s)"
+    description: "0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 10."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 86400
+
+  stage3_duration_seconds:
+    define: LANDED_MODE_STAGE3_DURATION_SECONDS
+    label: "Stage 3 Duration (s)"
+    description: "0 = forever. The last used stage lasts forever. Rocket preset: 14400."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 31536000
+
+  stage4_interval_seconds:
+    define: LANDED_MODE_STAGE4_INTERVAL_SECONDS
+    label: "Stage 4 Interval (s)"
+    description: "0 = stage not used. Below the GPS sleep threshold the GPS stays on and the tracker transmits once per interval (1 = as before landing). Rocket preset: 60."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 86400
+
+  stage4_duration_seconds:
+    define: LANDED_MODE_STAGE4_DURATION_SECONDS
+    label: "Stage 4 Duration (s)"
+    description: "0 = forever. The last used stage lasts forever. Rocket preset: 0."
+    type: integer
+    default: 0
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 0
+      max: 31536000
+
+  gps_sleep_min_interval_seconds:
+    define: LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS
+    label: "GPS Sleep Threshold (s)"
+    description: "Stages with an interval at or above this use the GPS sleep / wake cycle."
+    type: integer
+    default: 60
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 10
+      max: 86400
+
+  transmit_count:
+    define: LANDED_MODE_TRANSMIT_COUNT
+    label: "Messages per Landed Transmission"
+    description: "Messages sent per mode on each landed transmission. Rocket preset: 3."
+    type: integer
+    default: 1
+    tier: advanced
+    visible_when: "landed.enable"
+    validation:
+      min: 1
+      max: 10
+
+  tx_cached_on_no_fix:
+    define: LANDED_MODE_TX_CACHED_ON_NO_FIX
+    label: "Transmit Without Fix"
+    description: "When the GPS wakes but gets no fix, transmit anyway instead of staying silent (modes that keep the last position send the landing position). Rocket preset: on."
+    type: bool
+    default: false
     tier: advanced
     visible_when: "landed.enable"
 

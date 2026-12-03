@@ -140,6 +140,7 @@ On the internal Si4032 (RS41) and Si4063 (DFM-17) transmitters:
 - APRS (1200 baud and 9600 baud)
 - Horus 4FSK v2 and v3 (100 baud)
 - CATS (9600 baud)
+- Native Vaisala RS41 telemetry format (4800 baud, RS41 only), decodable by unmodified radiosonde receivers
 - Morse code (CW)
 - "Pip" - a short beep to indicate presence of the transmitter
 - Long Tone - continuous CW tone (useful for fox transmissions)
@@ -169,6 +170,13 @@ On an external Si5351 clock generator connected to the external I²C bus:
 #### Disabling Sondehub Upload
 
 A `via` flag exists in the Horus Binary v3 protocol that requests for a packet to **not** be uploaded to Sondehub. This is useful if RS41ng and Horus Binary v3 are being used for asset tracking at public service events. The latest version of `horusdemodlib` supports this flag.
+
+#### Notes about the native RS41 mode
+
+- Sends genuine RS41 telemetry frames, so receivers such as MySondyGo, rdzTTGOsonde and radiosonde_auto_rx decode the tracker as an ordinary RS41.
+- Two build-time band profiles: license-free ISM (434.040-434.790 MHz, 10 mW) and HAM. The 400-406 MHz meteorological band is always refused.
+- Disable SondeHub / radiosondy uploads in your receivers, so the tracker does not appear on public radiosonde maps.
+- See [docs/rs41-native-mode.md](docs/rs41-native-mode.md) for configuration and receiver setup.
 
 #### Notes about CATS
 
@@ -209,6 +217,16 @@ NOTE: See `config.c` (not `.h`) for CW string options. Many different parameters
 When enabled, landed mode conserves battery after the balloon has landed. It is armed when altitude exceeds the arm threshold during ascent, then requires the altitude to drop back below the arm threshold before landing detection begins (prevents false triggers during float). After landing (velocity near zero for the stationary period), the GPS and radio are put to sleep. Periodically the system wakes, acquires a fix, transmits all enabled modes once, then sleeps again. An auto-detected geofence around the landing site disables landed mode if the unit moves; it can re-enter landed mode if it settles again (with a new geofence center). 
 
 Landed mode is recommended on launches that will not be immediately chased or if a delayed recovery is expected. Preliminary testing indicates that landed mode can allow transmissions to exceed 72 hours with Lithium AA batteries.
+
+Options for rockets and other short flights (the defaults keep the behaviour described above):
+
+- **Relative arming** (`LANDED_MODE_ARM_RELATIVE_METERS`): arm at a height above the launch site (the first 3D fix) instead of an absolute altitude.
+- **Altitude-stable detection** (`LANDED_MODE_DETECT_METHOD`): landed when the GPS altitude stays within a small window for a set time. Unlike the velocity method it does not require descending below the arm altitude, so a landing on a hill is detected too.
+- **Apogee timeout** (`LANDED_MODE_APOGEE_TIMEOUT_MINUTES`): treat as landed a set time after the highest altitude, e.g. when the GPS has no fix on the ground.
+- **Staged schedule** (`LANDED_MODE_STAGE1..4_INTERVAL_SECONDS` / `_DURATION_SECONDS`): up to four stages of transmit interval and duration after landing, e.g. every second for an hour, then every 5 s, 10 s and finally every minute. Stages shorter than `LANDED_MODE_GPS_SLEEP_MIN_INTERVAL_SECONDS` keep the GPS on; longer stages use the sleep / wake cycle.
+- **Messages per transmission** (`LANDED_MODE_TRANSMIT_COUNT`) and **transmitting without a fix** (`LANDED_MODE_TX_CACHED_ON_NO_FIX`).
+
+See [docs/rs41-native-mode.md](docs/rs41-native-mode.md) for a model rocket preset.
 
 ### External sensors
 
