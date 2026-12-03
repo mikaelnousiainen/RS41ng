@@ -76,6 +76,8 @@ HAM profile, if the ID or `CALLSIGN` is still the RS41ng placeholder call sign `
 ## Receiver setup
 
 * Tune the receiver to the tracker frequency and select sonde type **RS41**.
+* auto_rx: set `min_freq` / `max_freq` around the tracker frequency. If the scanner does not
+  detect a strong tracker, try a fixed `gain` instead of `-1` (automatic gain).
 * Disable all uploads (see the warning above).
 * The tracker frequency is not stored in the frame: the RS41 calibration data can only describe
   400-410 MHz, so that field is sent as zero. Receivers show their own tuned frequency.
