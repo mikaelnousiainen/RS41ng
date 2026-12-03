@@ -87,6 +87,12 @@ uint16_t radio_rs41_encode(uint8_t *payload, uint16_t length, telemetry_data *te
         input.altitude_mm = rs41_last_altitude_mm;
     }
 
+    // Before the first fix there is no position to send: report 0 satellites with the zero
+    // position, otherwise receivers (e.g. MySondyGo) show the tracker at 0 N 0 E
+    if (!input.has_position) {
+        input.satellite_count = 0;
+    }
+
     input.in_flight = rs41_in_flight;
 
     return rs41_encode(payload, &input, &rs41_calib);

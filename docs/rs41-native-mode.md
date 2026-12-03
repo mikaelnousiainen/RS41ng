@@ -93,7 +93,8 @@ HAM profile, if the ID or `CALLSIGN` is still the RS41ng placeholder call sign `
 | GPSPOS | ECEF position and velocity computed from the GPS fix, satellite count, pDOP |
 
 Without a GPS fix, the last valid position is repeated with the current satellite count, so
-receivers keep showing the last known position. Before the first fix the position is zero.
+receivers keep showing the last known position. Before the first fix the position is zero and
+the satellite count is sent as 0, so receivers do not show the tracker at 0° N 0° E.
 
 The configuration subframes are synthetic: they carry the sonde type "RS41-SG", a disabled kill
 timer and burst kill, and zeros for the sensor calibration. They contain no factory calibration data.
