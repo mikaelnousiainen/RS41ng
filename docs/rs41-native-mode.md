@@ -124,6 +124,19 @@ landed:
 MySondyGo keeps showing the last position between frames (marked as stale), so the long
 intervals of the last stages work with it.
 
+## How the frame is transmitted
+
+The Si4032 sends the frame in **direct asynchronous FSK mode**: the firmware programs the
+frequency and deviation, switches the transmitter on and a 4800 Hz timer interrupt puts each bit
+of the 360-byte on-air frame (40 bytes preamble + 320 bytes frame) on the Si4032 SDI pin. The
+timer runs at exactly 4800 Bd (5000 ticks of the 24 MHz timer clock).
+
+The Si4032 FIFO mode is not usable for RS41 frames: its packet length register is 8 bits, so the
+transmission stops after `360 & 0xFF` = 104 bytes.
+
+Verified on an RSM425 board (STM32L412, `RS41_RSM4x4` build): complete 600 ms frames, all block
+CRCs correct in an SDR capture, decoded by MySondyGo with position.
+
 ## Testing
 
 * `tests/rs41_frame_test.c` (run with `ctest`) checks the CRC, the Reed-Solomon parity (by syndrome
