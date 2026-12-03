@@ -186,6 +186,7 @@ static bool schedule_pass_complete(void)
     return true;
 }
 
+#if LANDED_MODE_PIP_ENABLE
 /* Configure schedule for PIPPING: disable every entry except PIP modes so the
  * normal main loop only fires a PIP. */
 static void schedule_set_pip_only(void)
@@ -220,6 +221,7 @@ static void start_pipping(void)
     state           = LANDED_STATE_PIPPING;
     pipping_counter = 0;
 }
+#endif
 
 /* Transition to SLEEPING with an absolute-time-anchored wake target.  Pass
  * first_time=true on the very first SLEEPING entry (from STABILIZING) to
