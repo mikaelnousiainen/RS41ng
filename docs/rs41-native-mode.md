@@ -120,7 +120,7 @@ landed:
   stage3_interval_seconds: 10         # every 10 s for 4 hours
   stage3_duration_seconds: 14400
   stage4_interval_seconds: 60         # then every minute, GPS asleep in between
-  transmit_count: 3                   # 3 frames per minute in stage 4
+  transmit_count: 3                   # 3 frames per transmission, in every stage (stage 1 at 1 s is continuous)
   tx_cached_on_no_fix: true           # send the landing position when the GPS has no fix
   pip_enable: false                   # the PIP beacon uses its own frequency (default 432.501 MHz, not license-free)
 ```
