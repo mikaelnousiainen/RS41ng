@@ -1923,9 +1923,13 @@ flag horusVia_Encode(const horusVia* pVal, BitStream* pBitStrm, int* pErrCode, f
 
 
 	*pErrCode = 0;
-	ret = bCheckConstraints ? horusVia_IsConstraintValid(pVal, pErrCode) : TRUE ;
-	if (ret && *pErrCode == 0) {
-	    BitStream_EncodeUnConstraintWholeNumber(pBitStrm, (*(pVal)));
+	ret = *pVal >= 0 && *pVal <= 7;
+	*pErrCode = ret ? 0 : ERR_UPER_ENCODE_VIA;
+	if (ret) {
+	    /* Extension addition open type: 1 octet length, 3 bit ENUMERATED (0..7), 5 bits padding */
+	    BitStream_EncodeConstraintPosWholeNumber(pBitStrm, 1, 0, 255);
+	    BitStream_EncodeConstraintPosWholeNumber(pBitStrm, (asn1SccUint)(*pVal), 0, 7);
+	    BitStream_AppendNBitZero(pBitStrm, 5);
     } /*COVERAGE_IGNORE*/
 
 
@@ -1938,10 +1942,14 @@ flag horusVia_Decode(horusVia* pVal, BitStream* pBitStrm, int* pErrCode)
 	*pErrCode = 0;
 
 
-	ret = BitStream_DecodeUnConstraintWholeNumber(pBitStrm, pVal);   
-	*pErrCode = ret ? 0 : ERR_UPER_DECODE_VIA;                               
+	asn1SccUint length = 0, value = 0, padding = 0;
+	ret = BitStream_DecodeConstraintPosWholeNumber(pBitStrm, &length, 0, 255) && length == 1
+	    && BitStream_DecodeConstraintPosWholeNumber(pBitStrm, &value, 0, 7)
+	    && BitStream_DecodeConstraintPosWholeNumber(pBitStrm, &padding, 0, 31);
+	*pVal = (horusVia)value;
+	*pErrCode = ret ? 0 : ERR_UPER_DECODE_VIA;
 
-	return ret  && horusVia_IsConstraintValid(pVal, pErrCode);
+	return ret;
 }
 
 

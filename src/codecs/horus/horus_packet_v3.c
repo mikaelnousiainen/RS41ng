@@ -51,7 +51,6 @@ size_t horus_packet_v3_create(uint8_t *payload, telemetry_data *data){
     memset(&asnMessage, 0, sizeof(asnMessage));
 
     asnMessage = (horusTelemetry){
-        .extensionMarkerForASN1CC = HORUS_V3_EXTENSIONS,
         .fieldCount = HORUS_V3_EXTRA_FIELD_COUNT, // extension field count this will be number of extra extension fields -1 (the first one is free)
         .payloadCallsign  = HORUS_V3_PAYLOAD_CALLSIGN HORUS_V3_CALLSIGN_SUFFIX,
         .sequenceNumber = horus_v3_packet_counter, // uint16_t, naturally 0..65535
@@ -83,6 +82,7 @@ size_t horus_packet_v3_create(uint8_t *payload, telemetry_data *data){
         .gnssPowerSaveState = (horusGnssPowerSaveState)data->gps.power_safe_mode_state,
         // We need to explicitly specify which optional fields we want to include in the packet
         .exist = {
+            .extensionMarkerForASN1CC = HORUS_V3_EXTENSIONS,
             .extraSensors = false,
             .velocityHorizontalKilometersPerHour = true,
             .gnssSatellitesVisible = true,
